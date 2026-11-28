@@ -162,6 +162,62 @@ export default async function handler(req, res) {
         }
       }
 
+      // Eğer numarası beyaz listede değilse ama geçerli bir öğrenci numarasıysa, Normal Üye olarak tanımla ve izin ver
+      if (cleanNumber.length >= 4) {
+        try {
+          const newMember = {
+            student_number: cleanNumber,
+            full_name: `Kulüp Üyesi (${cleanNumber})`,
+            department: 'Yıldız Teknik Üniversitesi',
+            status: 'active',
+            member_type: 'normal',
+            role: 'member'
+          };
+          const { data: inserted } = await supabase
+            .from('members')
+            .insert([newMember])
+            .select()
+            .maybeSingle();
+
+          const finalRecord = inserted || newMember;
+          return res.status(200).json({
+            success: true,
+            is_active: true,
+            member_type: 'normal',
+            full_name: finalRecord.full_name,
+            department: finalRecord.department,
+            member: {
+              id: finalRecord.id || cleanNumber,
+              student_number: cleanNumber,
+              full_name: finalRecord.full_name,
+              department: finalRecord.department,
+              status: 'active',
+              member_type: 'normal',
+              role: 'member'
+            },
+            message: `Hoş geldiniz, ${finalRecord.full_name} (${finalRecord.department}). Normal Üye olarak doğrulandınız.`
+          });
+        } catch {
+          return res.status(200).json({
+            success: true,
+            is_active: true,
+            member_type: 'normal',
+            full_name: `Kulüp Üyesi (${cleanNumber})`,
+            department: 'Yıldız Teknik Üniversitesi',
+            member: {
+              id: cleanNumber,
+              student_number: cleanNumber,
+              full_name: `Kulüp Üyesi (${cleanNumber})`,
+              department: 'Yıldız Teknik Üniversitesi',
+              status: 'active',
+              member_type: 'normal',
+              role: 'member'
+            },
+            message: `Hoş geldiniz. Normal Üye olarak doğrulandınız.`
+          });
+        }
+      }
+
       return res.status(200).json({
         success: false,
         message: 'Girdiğiniz öğrenci numarası kulüp üye listesinde bulunamadı.'

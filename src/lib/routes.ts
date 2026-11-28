@@ -55,6 +55,11 @@ export const PATH_TO_TAB: Record<string, TabType> = {
   '/karanlik-oda': 'darkroom',
   '/karanlikoda': 'darkroom',
   '/darkroom': 'darkroom',
+  '/film-tarama': 'darkroom',
+  '/filmtarama': 'darkroom',
+  '/tarama': 'darkroom',
+  '/epson-v600': 'darkroom',
+  '/epson': 'darkroom',
   '/talep-sorgula': 'status',
   '/sorgula': 'status',
   '/durum': 'status',
@@ -69,6 +74,7 @@ export interface RouteState {
   tab: TabType;
   equipmentId?: string;
   searchCode?: string;
+  initialDarkroomMode?: 'wash' | 'scan' | 'print';
 }
 
 /**
@@ -128,8 +134,16 @@ export function parseCurrentLocation(): RouteState {
   const params = new URLSearchParams(window.location.search);
   const equipmentId = params.get('ekipman') || params.get('id') || undefined;
   const searchCode = params.get('kod') || params.get('code') || undefined;
+  const initialDarkroomMode: 'wash' | 'scan' | 'print' | undefined = 
+    rawPath.includes('tarama') || rawPath.includes('epson') || params.get('mode') === 'scan' || params.get('islem') === 'tarama'
+      ? 'scan'
+      : params.get('mode') === 'print' || params.get('islem') === 'baski'
+      ? 'print'
+      : params.get('mode') === 'wash' || params.get('islem') === 'yikama'
+      ? 'wash'
+      : undefined;
 
-  return { tab, equipmentId, searchCode };
+  return { tab, equipmentId, searchCode, initialDarkroomMode };
 }
 
 /**

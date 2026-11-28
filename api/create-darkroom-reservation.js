@@ -25,7 +25,7 @@ export default async function handler(req, res) {
   if (!rateCheck.allowed) {
     return res.status(429).json({
       success: false,
-      message: `Çok fazla karanlık oda randevusu talebinde bulundunuz. Lütfen ${rateCheck.retryAfterSeconds} saniye sonra tekrar deneyiniz.`
+      message: `Çok fazla randevu talebinde bulundunuz. Lütfen ${rateCheck.retryAfterSeconds} saniye sonra tekrar deneyiniz.`
     });
   }
 
@@ -37,11 +37,20 @@ export default async function handler(req, res) {
       date,
       slot_time,
       session_type,
+      process_type,
+      film_count,
+      film_format,
+      film_type,
+      scan_resolution,
+      delivery_method,
+      film_brands_and_asa,
       notes
     } = body;
 
     const cleanStudentNo = sanitizeString(student_number || '').replace(/\s+/g, '').trim();
     const cleanNotes = sanitizeString(notes || '').trim();
+    const effectiveProcessType = process_type || session_type || 'bw_film';
+    const isFilmScan = effectiveProcessType === 'film_scan';
 
     if (!slot_id || !cleanStudentNo || !date || !slot_time) {
       return res.status(400).json({
@@ -50,16 +59,53 @@ export default async function handler(req, res) {
       });
     }
 
+    // 1. Film Tarama Özel Kuralları Kontrolü (Epson V600 Photo)
+    if (isFilmScan) {
+      // Kural A: Yalnızca Çarşamba (3), Perşembe (4) ve Cuma (5) günleri rezervasyon alınabilir
+      const [year, month, day] = date.split('-').map(Number);
+      const dateObj = new Date(year, month - 1, day, 12, 0, 0);
+      const dayOfWeek = dateObj.getDay(); // 0: Paz, 1: Pzt, 2: Sal, 3: Çar, 4: Per, 5: Cum, 6: Cmt
+
+      if (dayOfWeek !== 3 && dayOfWeek !== 4 && dayOfWeek !== 5) {
+        return res.status(400).json({
+          success: false,
+          message: 'Epson V600 ile film tarama rezervasyonları yalnızca Çarşamba, Perşembe ve Cuma günleri için kabul edilmektedir.'
+        });
+      }
+    }
+
     const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
 
-    // Üye Kontrolü
-    const { data: member, error: memErr } = await supabase
+    // 2. Üye Kontrolü (Aktif & Normal Üyeler Dahil)
+    let { data: member, error: memErr } = await supabase
       .from('members')
-      .select('id, student_number, full_name, status')
+      .select('id, student_number, full_name, status, member_type')
       .eq('student_number', cleanStudentNo)
       .maybeSingle();
 
     if (memErr || !member) {
+      // Eğer üye veritabanında henüz kayıtlı değilse, normal üye olarak otomatik tanımla
+      try {
+        const newMember = {
+          student_number: cleanStudentNo,
+          full_name: `Kulüp Üyesi (${cleanStudentNo})`,
+          department: 'Yıldız Teknik Üniversitesi',
+          status: 'active',
+          member_type: 'normal',
+          role: 'member'
+        };
+        const { data: created } = await supabase
+          .from('members')
+          .insert([newMember])
+          .select()
+          .maybeSingle();
+        member = created || newMember;
+      } catch (err) {
+        console.warn('Darkroom member auto-creation fallback error:', err);
+      }
+    }
+
+    if (!member) {
       return res.status(400).json({
         success: false,
         message: 'Girdiğiniz öğrenci numarası kulüp üye listesinde bulunamadı.'
@@ -73,21 +119,41 @@ export default async function handler(req, res) {
       });
     }
 
-    // Seans Kontrolü
-    const { data: slot, error: slotErr } = await supabase
-      .from('darkroom_slots')
-      .select('id, is_active')
-      .eq('id', slot_id)
-      .maybeSingle();
+    // 3. Film Tarama Günlük Kapasite Kontrolü (Günde max 1 film)
+    if (isFilmScan) {
+      const { data: existingDailyScans, error: scanErr } = await supabase
+        .from('darkroom_reservations')
+        .select('id')
+        .eq('date', date)
+        .or('process_type.eq.film_scan,session_type.eq.film_scan')
+        .in('status', ['pending', 'approved', 'in_use', 'completed']);
 
-    if (slotErr || !slot || slot.is_active === false) {
-      return res.status(400).json({
-        success: false,
-        message: 'Seçilen karanlık oda seansı artık müsait değildir.'
-      });
+      if (!scanErr && existingDailyScans && existingDailyScans.length >= 1) {
+        return res.status(400).json({
+          success: false,
+          message: 'Bu tarihteki günlük film tarama kotası (günde maksimum 1 film) dolmuştur. Lütfen başka bir Çarşamba, Perşembe veya Cuma günü seçiniz.'
+        });
+      }
     }
 
-    // Mükerrer / Doluluk Kontrolü
+    // 4. Seans Kontrolü (Sanal / dinamik tarama seansları hariç)
+    const isVirtualSlot = String(slot_id).startsWith('scan-') || String(slot_id).startsWith('slot-scan-') || String(slot_id).startsWith('virtual-');
+    if (!isVirtualSlot) {
+      const { data: slot, error: slotErr } = await supabase
+        .from('darkroom_slots')
+        .select('id, is_active')
+        .eq('id', slot_id)
+        .maybeSingle();
+
+      if (slotErr || !slot || slot.is_active === false) {
+        return res.status(400).json({
+          success: false,
+          message: 'Seçilen seans artık müsait değildir.'
+        });
+      }
+    }
+
+    // 5. Mükerrer / Doluluk Kontrolü
     const { data: existingSlotBookings } = await supabase
       .from('darkroom_reservations')
       .select('id')
@@ -97,12 +163,13 @@ export default async function handler(req, res) {
     if (existingSlotBookings && existingSlotBookings.length > 0) {
       return res.status(400).json({
         success: false,
-        message: 'Bu karanlık oda seansı için zaten aktif bir randevu kaydı bulunmaktadır.'
+        message: 'Bu randevu seansı için zaten aktif bir kayıt bulunmaktadır.'
       });
     }
 
     const randomSuffix = Math.random().toString(36).substring(2, 6).toUpperCase();
-    const reservation_code = `KO-${new Date().getFullYear()}-${randomSuffix}`;
+    const codePrefix = isFilmScan ? 'FT' : 'KO';
+    const reservation_code = `${codePrefix}-${new Date().getFullYear()}-${randomSuffix}`;
 
     const newDarkroomRes = {
       id: crypto.randomUUID(),
@@ -111,10 +178,19 @@ export default async function handler(req, res) {
       student_number: cleanStudentNo,
       date,
       slot_time,
-      session_type: session_type || 'bw_print',
+      process_type: effectiveProcessType,
+      session_type: effectiveProcessType,
+      film_count: isFilmScan ? 1 : (Number(film_count) || 1),
       status: 'pending',
       reservation_code,
       notes: cleanNotes,
+      fee: isFilmScan ? 50 : 0,
+      scanner_model: isFilmScan ? 'Epson Perfection V600 Photo' : null,
+      film_format: film_format || null,
+      film_type: film_type || null,
+      scan_resolution: isFilmScan ? (scan_resolution || '3200 DPI (JPEG)') : null,
+      delivery_method: isFilmScan ? (delivery_method || 'WeTransfer Bağlantısı') : null,
+      film_brands_and_asa: film_brands_and_asa || null,
       created_at: new Date().toISOString()
     };
 
@@ -126,17 +202,21 @@ export default async function handler(req, res) {
 
     if (insErr) throw insErr;
 
+    const successMessage = isFilmScan
+      ? `Film tarama randevunuz alındı! Takip Kodunuz: ${reservation_code}. Ücret: 50 ₺ (Kulüp odasında teslimde tahsil edilir).`
+      : `Karanlık oda randevunuz oluşturuldu! Takip Kodunuz: ${reservation_code}.`;
+
     return res.status(200).json({
       success: true,
       data: inserted,
       reservation: inserted,
       reservation_code,
-      message: `Karanlık oda randevunuz oluşturuldu! Takip Kodunuz: ${reservation_code}.`
+      message: successMessage
     });
   } catch (err) {
     return res.status(500).json({
       success: false,
-      message: err?.message || 'Karanlık oda randevusu oluşturulurken sunucu hatası oluştu.'
+      message: err?.message || 'Randevu oluşturulurken sunucu hatası oluştu.'
     });
   }
 }

@@ -3247,15 +3247,28 @@ export const AdminDashboard: React.FC = () => {
                         </td>
 
                         <td className="p-3.5">
-                          <div className="font-semibold text-white text-xs">
+                          <div className="font-semibold text-white text-xs flex items-center gap-1.5 flex-wrap">
                             {res.process_type === 'bw_film' && 'S/B Film Yıkama'}
                             {res.process_type === 'photo_print' && 'Kağıda Fotoğraf Baskısı'}
-                            {res.process_type === 'film_scan' && 'Film Tarama'}
+                            {res.process_type === 'film_scan' && (
+                              <>
+                                <span>Film Tarama</span>
+                                <span className="px-1.5 py-0.5 rounded bg-amber-400/20 text-amber-300 border border-amber-400/30 text-[10px] font-mono font-bold">50 ₺</span>
+                              </>
+                            )}
                           </div>
                           <span className="text-[11px] text-white/60 block mt-0.5">
                             {res.process_type === 'photo_print' ? `${res.film_count} Baskı Adedi` : `${res.film_count} Rulo Film`}
                           </span>
-                          {res.film_brands_and_asa && (
+                          {res.process_type === 'film_scan' && (
+                            <div className="text-[10px] text-sky-200 font-mono mt-0.5 space-y-0.5 bg-black/35 p-1 rounded border border-white/10">
+                              <div className="text-white/80 font-semibold">Epson Perfection V600 Photo</div>
+                              {res.film_format && <div>Format: {res.film_format} {res.film_brands_and_asa ? `(${res.film_brands_and_asa})` : ''}</div>}
+                              {res.scan_resolution && <div>{res.scan_resolution}</div>}
+                              {res.delivery_method && <div>Teslim: {res.delivery_method}</div>}
+                            </div>
+                          )}
+                          {res.process_type !== 'film_scan' && res.film_brands_and_asa && (
                             <div className="text-[10px] text-[#ded0d9] font-mono mt-0.5 bg-black/35 p-1 rounded border border-white/10">
                               Filmler: {res.film_brands_and_asa}
                             </div>
@@ -3514,13 +3527,17 @@ export const AdminDashboard: React.FC = () => {
                             const badgeText = slot.allowed_process === 'all'
                               ? 'Film Yıkama ve Baskı'
                               : slot.allowed_process === 'film_wash'
-                              ? 'Yalnızca Film Yıkama & Tarama'
+                              ? 'Yalnızca Film Yıkama'
+                              : slot.allowed_process === 'film_scan'
+                              ? 'Film Tarama (Epson V600 • 50 ₺)'
                               : 'Yalnızca Kağıda Fotoğraf Baskısı';
 
                             const badgeColor = slot.allowed_process === 'all'
                               ? 'bg-white/10 text-white border-white/20'
                               : slot.allowed_process === 'film_wash'
                               ? 'bg-rose-950/60 text-rose-300 border-rose-500/30'
+                              : slot.allowed_process === 'film_scan'
+                              ? 'bg-amber-950/60 text-amber-300 border-amber-500/30'
                               : 'bg-white/10 text-white/80 border-white/20';
 
                             return (
@@ -5753,7 +5770,7 @@ export const AdminDashboard: React.FC = () => {
                 <label className="text-[11px] font-mono uppercase tracking-wider text-white/80 block mb-1.5">
                   Bu Seansta Yapılabilecek İşlem Türü *
                 </label>
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                   <button
                     type="button"
                     onClick={() => setNewSlotProcess('all')}
@@ -5763,7 +5780,7 @@ export const AdminDashboard: React.FC = () => {
                         : 'bg-black/35 border-white/10 text-white/60 hover:text-white'
                     }`}
                   >
-                    <span className="text-[11px] block font-semibold">Her İkisi</span>
+                    <span className="text-[11px] block font-semibold">Tümü</span>
                     <span className="text-[9px] opacity-70 block mt-0.5">Yıkama / Baskı</span>
                   </button>
 
@@ -5777,7 +5794,7 @@ export const AdminDashboard: React.FC = () => {
                     }`}
                   >
                     <span className="text-[11px] block font-semibold">Film Yıkama</span>
-                    <span className="text-[9px] text-white/60 block mt-0.5">& Negatif Tarama</span>
+                    <span className="text-[9px] text-white/60 block mt-0.5">S/B Kimyasal</span>
                   </button>
 
                   <button
@@ -5791,6 +5808,19 @@ export const AdminDashboard: React.FC = () => {
                   >
                     <span className="text-[11px] block font-semibold">Kağıda Baskı</span>
                     <span className="text-[9px] text-white/60 block mt-0.5">Agrandisör ile</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setNewSlotProcess('film_scan')}
+                    className={`p-2.5 rounded-xl border text-center transition-all cursor-pointer ${
+                      newSlotProcess === 'film_scan'
+                        ? 'bg-amber-950/80 border-amber-400 text-amber-200 font-bold ring-2 ring-amber-400/30'
+                        : 'bg-black/35 border-white/10 text-white/60 hover:text-white'
+                    }`}
+                  >
+                    <span className="text-[11px] block font-semibold">Film Tarama</span>
+                    <span className="text-[9px] text-amber-300 block mt-0.5">Epson V600 • 50 ₺</span>
                   </button>
                 </div>
               </div>

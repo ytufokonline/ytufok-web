@@ -148,7 +148,7 @@ export type DarkroomStatus =
   | 'cancelled'  // İptal Edildi
   | 'rejected';  // Reddedildi
 
-export type DarkroomSlotProcessPermission = 'all' | 'film_wash' | 'photo_print';
+export type DarkroomSlotProcessPermission = 'all' | 'film_wash' | 'photo_print' | 'film_scan';
 
 export interface DarkroomSlot {
   id: string;             // örn: "slot-1728..."
@@ -157,7 +157,7 @@ export interface DarkroomSlot {
   endTime: string;        // "11:30"
   durationMinutes: number;// 90 (1,5 saat)
   label: string;          // "1. Seans (10:00 - 11:30)" veya "10:00 - 11:30"
-  allowed_process: DarkroomSlotProcessPermission; // 'all' (Film Yıkama & Baskı), 'film_wash' (Yalnızca Yıkama/Tarama), 'photo_print' (Yalnızca Kağıda Baskı)
+  allowed_process: DarkroomSlotProcessPermission; // 'all' (Film Yıkama, Tarama & Baskı), 'film_wash' (Yalnızca Yıkama), 'film_scan' (Yalnızca Film Tarama), 'photo_print' (Yalnızca Kağıda Baskı)
   supervisor?: string;    // Nöbetçi yönetici (örn: "Yavuz Selim Bahadır")
   notes?: string;         // Ek açıklama
   is_active: boolean;     // Seans açık mı (yönetici kapatabilir)
@@ -175,7 +175,7 @@ export interface DarkroomSlotTemplate {
 
 export interface DarkroomReservation {
   id: string;
-  reservation_code: string; // örn: "KO-2026-042"
+  reservation_code: string; // örn: "KO-2026-042" veya "FT-2026-001"
   member_id: string;
   student_number: string;
   department?: string;     // Hangi bölümde okuyorsunuz
@@ -188,10 +188,18 @@ export interface DarkroomReservation {
   has_washed_film_before?: boolean;       // Daha önce film yıkadınız mı
   has_entered_darkroom_before?: boolean;   // Daha önce karanlık odaya girdiniz mi
   knows_darkroom_rules?: boolean;          // Karanlık oda kurallarını biliyor musunuz
-  film_count: number;                      // Kaç film yıkayacak / basacak
+  film_count: number;                      // Kaç film yıkayacak / basacak / tarayacak (Tarama için günde max 1)
   film_brands_and_asa?: string | null;     // Birden fazla ise film marka ve ASA değerleri
   different_asa_warning_ack?: boolean;     // Aynı değilse işlem süresi uzar uyarısı
   paper_size?: string | null;              // Fotoğraf baskısı kağıt ebadı
+
+  // Film Tarama (Epson Perfection V600 Photo) Özel Alanları
+  fee?: number;                           // Tarama ücreti: 50 TL / film
+  scanner_model?: string;                 // 'Epson Perfection V600 Photo'
+  film_format?: string;                   // '35mm' | '120'
+  film_type?: string;                     // 'color_c41' | 'bw' | 'slide_e6'
+  scan_resolution?: string;               // '2400 DPI' | '3200 DPI' | '4800 DPI' | '6400 DPI'
+  delivery_method?: string;               // 'cloud' | 'usb'
 
   chemical_source: 'club' | 'personal';    // Kulüp Kimyasalları / Kendi Kimyası
   experience_level: 'beginner' | 'intermediate' | 'advanced';

@@ -294,11 +294,26 @@ export const ReservationStatusPage: React.FC<ReservationStatusPageProps> = ({ on
                           <strong className="text-white block text-sm">
                             {ko.process_type === 'bw_film' && 'Siyah-Beyaz Film Yıkama'}
                             {ko.process_type === 'photo_print' && 'Kağıda Fotoğraf Baskısı'}
-                            {ko.process_type === 'film_scan' && 'Film Tarama'}
+                            {ko.process_type === 'film_scan' && 'Film Tarama (Epson V600)'}
                           </strong>
-                          <span className="text-white/50 font-mono">
-                            {ko.process_type === 'photo_print' ? `${ko.film_count} Baskı` : `${ko.film_count} Rulo Film`}
-                          </span>
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="text-white/50 font-mono">
+                              {ko.process_type === 'photo_print' ? `${ko.film_count} Baskı` : `${ko.film_count} Rulo Film`}
+                            </span>
+                            {ko.process_type === 'film_scan' && (
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-amber-400/20 text-amber-300 border border-amber-400/30">
+                                50 ₺ (Teslimde)
+                              </span>
+                            )}
+                          </div>
+                          {ko.process_type === 'film_scan' && (
+                            <div className="text-[11px] text-white/60 space-y-0.5 pt-1 border-t border-white/[0.06] mt-1 font-mono">
+                              {ko.scanner_model && <div>Cihaz: {ko.scanner_model}</div>}
+                              {ko.film_format && <div>Format: {ko.film_format} {ko.film_brands_and_asa ? `(${ko.film_brands_and_asa})` : ''}</div>}
+                              {ko.scan_resolution && <div>Çözünürlük: {ko.scan_resolution}</div>}
+                              {ko.delivery_method && <div>Teslimat: {ko.delivery_method}</div>}
+                            </div>
+                          )}
                         </div>
 
                         <div className="p-4 rounded-xl border border-white/10 bg-black/30 space-y-1">

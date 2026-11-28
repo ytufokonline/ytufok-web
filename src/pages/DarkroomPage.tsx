@@ -2,28 +2,39 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { 
   Clock, Sparkles, CheckCircle2, AlertTriangle, ShieldCheck, 
   UserCheck, Check, Copy, ChevronLeft, ChevronRight, Droplets, 
-  Info, MapPin, Image as ImageIcon, Scan, HelpCircle
+  Info, MapPin, Image as ImageIcon, Scan, HelpCircle, HardDrive,
+  Calendar, CheckSquare, Layers, FileImage, Cloud
 } from 'lucide-react';
 import { Member, DarkroomSlot, DarkroomReservation, DarkroomProcessType } from '../types';
 import { api } from '../lib/api';
 import { AppleReveal } from '../components/AppleReveal';
+import { getLocalDateString, resolveMemberTier, isStudentInActiveWhitelist } from '../utils/tripUtils';
 
 interface DarkroomPageProps {
+  initialMode?: 'wash' | 'scan' | 'print';
   onNavigate: (tab: 'home' | 'equipment' | 'reserve' | 'status' | 'admin' | 'darkroom', extraParam?: string) => void;
 }
 
-export const DarkroomPage: React.FC<DarkroomPageProps> = ({ onNavigate }) => {
+export const DarkroomPage: React.FC<DarkroomPageProps> = ({ initialMode, onNavigate }) => {
   const [slots, setSlots] = useState<DarkroomSlot[]>([]);
   const [allReservations, setAllReservations] = useState<DarkroomReservation[]>([]);
   const [loading, setLoading] = useState(true);
 
-  // Active Mode: 'wash' (Film Yıkama & Tarama) vs 'print' (Kağıda Fotoğraf Baskısı)
-  const [activeMode, setActiveMode] = useState<'wash' | 'print'>('wash');
+  // Active Mode: 'wash' (Film Yıkama) vs 'scan' (Film Tarama - Epson V600) vs 'print' (Kağıda Fotoğraf Baskısı)
+  const [activeMode, setActiveMode] = useState<'wash' | 'scan' | 'print'>(initialMode || 'wash');
+
+  // Sync with initialMode prop if passed
+  useEffect(() => {
+    if (initialMode) {
+      setActiveMode(initialMode);
+      setSelectedSlotId(null);
+    }
+  }, [initialMode]);
 
   // Calendar State
   const today = useMemo(() => new Date(), []);
   const [currentMonthDate, setCurrentMonthDate] = useState<Date>(new Date(today.getFullYear(), today.getMonth(), 1));
-  const [selectedDate, setSelectedDate] = useState<string>(today.toISOString().slice(0, 10));
+  const [selectedDate, setSelectedDate] = useState<string>(getLocalDateString(today));
   const [selectedSlotId, setSelectedSlotId] = useState<string | null>(null);
 
   // Whitelist & Form State
@@ -44,6 +55,18 @@ export const DarkroomPage: React.FC<DarkroomPageProps> = ({ onNavigate }) => {
   const [filmBrandsAndAsa, setFilmBrandsAndAsa] = useState('');
   const [differentAsaAck, setDifferentAsaAck] = useState(false);
 
+  // Film Scan Specific (Epson Perfection V600 Photo)
+  const SCAN_PRICE = 50; // 50 TL / film
+  const SCAN_DEVICE_NAME = 'Epson Perfection V600 Photo';
+  const [scanFilmFormat, setScanFilmFormat] = useState<'35mm' | '120'>('35mm');
+  const [scanFilmType, setScanFilmType] = useState<'color_c41' | 'bw' | 'slide_e6'>('color_c41');
+  const [scanFilmBrand, setScanFilmBrand] = useState<string>('');
+  const [scanResolution, setScanResolution] = useState<'2400' | '3200' | '4800' | '6400'>('2400');
+  const [scanFileFormat, setScanFileFormat] = useState<'jpeg' | 'tiff' | 'both'>('jpeg');
+  const [scanDeliveryMethod, setScanDeliveryMethod] = useState<'drive' | 'usb'>('drive');
+  const [scanFeeAck, setScanFeeAck] = useState<boolean>(false);
+  const [scanCleanStripsAck, setScanCleanStripsAck] = useState<boolean>(false);
+
   // Photo Print Specific
   const [hasPrintedBefore, setHasPrintedBefore] = useState<boolean | null>(null);
   const [paperSize, setPaperSize] = useState('18x24 cm');
@@ -62,6 +85,25 @@ export const DarkroomPage: React.FC<DarkroomPageProps> = ({ onNavigate }) => {
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submittedReservation, setSubmittedReservation] = useState<DarkroomReservation | null>(null);
   const [copiedCode, setCopiedCode] = useState(false);
+
+  // Film Tarama Günü Kontrolü: Yalnızca Çarşamba (3), Perşembe (4) ve Cuma (5) günleri açıktır
+  const isScanningDay = (dateStr: string): boolean => {
+    if (!dateStr) return false;
+    const [y, m, d] = dateStr.split('-').map(Number);
+    const dateObj = new Date(y, m - 1, d, 12, 0, 0);
+    const day = dateObj.getDay();
+    return day === 3 || day === 4 || day === 5;
+  };
+
+  // Film Tarama Günlük Kapasite Kontrolü: Günde maksimum 1 film taranabilir!
+  const getExistingScanOnDate = (dateStr: string) => {
+    return allReservations.find(
+      r => r.date === dateStr &&
+           r.process_type === 'film_scan' &&
+           r.status !== 'cancelled' &&
+           r.status !== 'rejected'
+    );
+  };
 
   const loadData = async () => {
     setLoading(true);
@@ -86,13 +128,14 @@ export const DarkroomPage: React.FC<DarkroomPageProps> = ({ onNavigate }) => {
   // When activeMode changes, adjust default processType
   useEffect(() => {
     if (activeMode === 'wash') {
-      if (processType === 'photo_print') {
-        setProcessType('bw_film');
-      }
+      setProcessType('bw_film');
+    } else if (activeMode === 'scan') {
+      setProcessType('film_scan');
     } else {
       setProcessType('photo_print');
     }
     setSubmitError(null);
+    setSelectedSlotId(null);
   }, [activeMode]);
 
   // Format Helper
@@ -111,7 +154,7 @@ export const DarkroomPage: React.FC<DarkroomPageProps> = ({ onNavigate }) => {
   const handleGoToToday = () => {
     const now = new Date();
     setCurrentMonthDate(new Date(now.getFullYear(), now.getMonth(), 1));
-    setSelectedDate(now.toISOString().slice(0, 10));
+    setSelectedDate(getLocalDateString(now));
     setSelectedSlotId(null);
   };
 
@@ -120,8 +163,8 @@ export const DarkroomPage: React.FC<DarkroomPageProps> = ({ onNavigate }) => {
     const year = currentMonthDate.getFullYear();
     const month = currentMonthDate.getMonth();
     
-    const firstDay = new Date(year, month, 1);
-    const lastDay = new Date(year, month + 1, 0);
+    const firstDay = new Date(year, month, 1, 12, 0, 0);
+    const lastDay = new Date(year, month + 1, 0, 12, 0, 0);
 
     let startingDayOfWeek = firstDay.getDay() - 1;
     if (startingDayOfWeek === -1) startingDayOfWeek = 6;
@@ -136,42 +179,68 @@ export const DarkroomPage: React.FC<DarkroomPageProps> = ({ onNavigate }) => {
       bookedCount: number;
     }> = [];
 
-    const prevMonthLastDay = new Date(year, month, 0).getDate();
+    const prevMonthLastDay = new Date(year, month, 0, 12, 0, 0).getDate();
+    const todayStr = getLocalDateString(today);
+
     for (let i = startingDayOfWeek - 1; i >= 0; i--) {
       const d = prevMonthLastDay - i;
-      const prevDate = new Date(year, month - 1, d);
-      const dateStr = prevDate.toISOString().slice(0, 10);
+      const prevDate = new Date(year, month - 1, d, 12, 0, 0);
+      const dateStr = getLocalDateString(prevDate);
       days.push({
         dateStr,
         dayNumber: d,
         isCurrentMonth: false,
-        isPast: dateStr < today.toISOString().slice(0, 10),
-        isToday: dateStr === today.toISOString().slice(0, 10),
+        isPast: dateStr < todayStr,
+        isToday: dateStr === todayStr,
         totalOpenSlots: 0,
         bookedCount: 0
       });
     }
 
-    const todayStr = today.toISOString().slice(0, 10);
     for (let d = 1; d <= lastDay.getDate(); d++) {
-      const current = new Date(year, month, d);
-      const dateStr = current.toISOString().slice(0, 10);
+      const current = new Date(year, month, d, 12, 0, 0);
+      const dateStr = getLocalDateString(current);
 
-      // Yalnızca yöneticilerin açtığı ve bu işlem türüne izin verilen seanslar
-      const openSlotsOnDay = slots.filter(s => {
-        if (s.date !== dateStr || s.is_active === false) return false;
-        if (activeMode === 'wash') {
-          return s.allowed_process === 'all' || s.allowed_process === 'film_wash';
+      let totalOpen = 0;
+      let bookedOnDay = 0;
+
+      if (activeMode === 'scan') {
+        const isScanAllowed = isScanningDay(dateStr);
+        if (isScanAllowed) {
+          const existingScan = allReservations.find(
+            r => r.date === dateStr &&
+                 r.process_type === 'film_scan' &&
+                 r.status !== 'cancelled' &&
+                 r.status !== 'rejected'
+          );
+          if (existingScan) {
+            totalOpen = 1;
+            bookedOnDay = 1; // Günlük 1 film kotası doldu
+          } else {
+            totalOpen = 1;
+            bookedOnDay = 0; // 1 film kontenjanı müsait
+          }
         } else {
-          return s.allowed_process === 'all' || s.allowed_process === 'photo_print';
+          totalOpen = 0;
+          bookedOnDay = 0;
         }
-      });
+      } else {
+        // Yalnızca yöneticilerin açtığı ve bu işlem türüne izin verilen seanslar
+        const openSlotsOnDay = slots.filter(s => {
+          if (s.date !== dateStr || s.is_active === false) return false;
+          if (activeMode === 'wash') {
+            return s.allowed_process === 'all' || s.allowed_process === 'film_wash';
+          } else {
+            return s.allowed_process === 'all' || s.allowed_process === 'photo_print';
+          }
+        });
 
-      const totalOpen = openSlotsOnDay.length;
-      const bookedOnDay = allReservations.filter(
-        r => r.date === dateStr && r.status !== 'cancelled' && r.status !== 'rejected' &&
-        openSlotsOnDay.some(s => s.id === r.slot_id)
-      ).length;
+        totalOpen = openSlotsOnDay.length;
+        bookedOnDay = allReservations.filter(
+          r => r.date === dateStr && r.status !== 'cancelled' && r.status !== 'rejected' &&
+          openSlotsOnDay.some(s => s.id === r.slot_id)
+        ).length;
+      }
 
       days.push({
         dateStr,
@@ -186,8 +255,8 @@ export const DarkroomPage: React.FC<DarkroomPageProps> = ({ onNavigate }) => {
 
     const remaining = (7 - (days.length % 7)) % 7;
     for (let i = 1; i <= remaining; i++) {
-      const nextDate = new Date(year, month + 1, i);
-      const dateStr = nextDate.toISOString().slice(0, 10);
+      const nextDate = new Date(year, month + 1, i, 12, 0, 0);
+      const dateStr = getLocalDateString(nextDate);
       days.push({
         dateStr,
         dayNumber: i,
@@ -202,8 +271,12 @@ export const DarkroomPage: React.FC<DarkroomPageProps> = ({ onNavigate }) => {
     return days;
   }, [currentMonthDate, allReservations, slots, activeMode, today]);
 
-  // Selected Day Reservations & Available Slots (Yalnızca yöneticinin açtığı seanslar)
+  // Selected Day Reservations & Available Slots
   const slotsOnSelectedDate = useMemo(() => {
+    if (activeMode === 'scan') {
+      return [];
+    }
+
     return slots.filter(s => {
       if (s.date !== selectedDate || s.is_active === false) return false;
       if (activeMode === 'wash') {
@@ -221,12 +294,57 @@ export const DarkroomPage: React.FC<DarkroomPageProps> = ({ onNavigate }) => {
   }, [allReservations, selectedDate]);
 
   const selectedSlot = useMemo(() => {
+    if (activeMode === 'scan') {
+      if (!selectedDate || !isScanningDay(selectedDate) || getExistingScanOnDate(selectedDate)) {
+        return null;
+      }
+      return {
+        id: `scan-slot-${selectedDate}`,
+        date: selectedDate,
+        startTime: 'Film Teslim',
+        endTime: 'Günü',
+        durationMinutes: 90,
+        label: 'Epson V600 Film Tarama Günü',
+        allowed_process: 'film_scan',
+        supervisor: 'YTÜFOK Yönetim Kurulu',
+        is_active: true
+      } as DarkroomSlot;
+    }
     return slotsOnSelectedDate.find(s => s.id === selectedSlotId);
-  }, [slotsOnSelectedDate, selectedSlotId]);
+  }, [slotsOnSelectedDate, selectedSlotId, activeMode, selectedDate, allReservations]);
 
-  // Kural: Film yıkama ve kağıda fotoğraf baskısı aynı güne alınamaz!
+  // Film tarama modunda gün seçildiğinde seans saati aramaksızın o günü otomatik bağla
+  useEffect(() => {
+    if (activeMode === 'scan') {
+      if (selectedDate && isScanningDay(selectedDate) && !getExistingScanOnDate(selectedDate)) {
+        setSelectedSlotId(`scan-slot-${selectedDate}`);
+      } else {
+        setSelectedSlotId(null);
+      }
+    }
+  }, [activeMode, selectedDate, allReservations]);
+
+  // Kural: Film yıkama ve kağıda fotoğraf baskısı aynı güne alınamaz! Film tarama günde max 1 film!
   const memberConflictOnSelectedDate = useMemo(() => {
-    if (!verifiedMember || !selectedDate) return null;
+    if (!selectedDate) return null;
+
+    if (activeMode === 'scan') {
+      if (!isScanningDay(selectedDate)) {
+        return 'Epson V600 ile film tarama rezervasyonları yalnızca Çarşamba, Perşembe ve Cuma günleri için kabul edilmektedir.';
+      }
+      const existingScan = allReservations.find(
+        r => r.date === selectedDate &&
+             r.process_type === 'film_scan' &&
+             r.status !== 'cancelled' &&
+             r.status !== 'rejected'
+      );
+      if (existingScan) {
+        return 'Bu tarihteki günlük film tarama kotası dolmuştur (Epson V600 ile günde maksimum 1 film taranabilmektedir). Lütfen başka bir Çarşamba, Perşembe veya Cuma günü seçiniz.';
+      }
+    }
+
+    if (!verifiedMember) return null;
+
     const existing = allReservations.filter(
       r => (r.student_number === verifiedMember.student_number || r.member_id === verifiedMember.id) &&
       r.date === selectedDate &&
@@ -287,7 +405,7 @@ export const DarkroomPage: React.FC<DarkroomPageProps> = ({ onNavigate }) => {
     }
 
     if (!selectedSlotId || !selectedSlot) {
-      setSubmitError('Lütfen 1,5 saatlik bir seans saati seçiniz.');
+      setSubmitError(activeMode === 'scan' ? 'Lütfen takvimden uygun bir tarama günü seçiniz.' : 'Lütfen 1,5 saatlik bir seans saati seçiniz.');
       return;
     }
 
@@ -296,7 +414,7 @@ export const DarkroomPage: React.FC<DarkroomPageProps> = ({ onNavigate }) => {
       return;
     }
 
-    if (!department.trim()) {
+    if (activeMode !== 'scan' && !department.trim()) {
       setSubmitError('Lütfen okuduğunuz bölümü belirtiniz.');
       return;
     }
@@ -307,6 +425,17 @@ export const DarkroomPage: React.FC<DarkroomPageProps> = ({ onNavigate }) => {
     }
 
     // Specific validations
+    if (activeMode === 'scan') {
+      if (!scanFeeAck) {
+        setSubmitError('Lütfen film başına belirlenen 50 ₺ tarama katkı payını onaylayınız.');
+        return;
+      }
+      if (!scanCleanStripsAck) {
+        setSubmitError('Lütfen filminizin banyosu yapılmış, tamamen kuru ve temiz teslim edileceğini onaylayınız.');
+        return;
+      }
+    }
+
     if (activeMode === 'wash' && processType === 'bw_film') {
       if (hasWashedFilmBefore === null) {
         setSubmitError('Lütfen daha önce film yıkayıp yıkamadığınızı belirtiniz.');
@@ -345,33 +474,45 @@ export const DarkroomPage: React.FC<DarkroomPageProps> = ({ onNavigate }) => {
       }
     }
 
-    if (!rulesAccepted) {
+    if (activeMode !== 'scan' && !rulesAccepted) {
       setSubmitError('Lütfen Karanlık Oda Kullanım ve Güvenlik Kurallarını kabul ediniz.');
       return;
     }
 
     setSubmitting(true);
     try {
-      const finalProcessType: DarkroomProcessType = activeMode === 'print' ? 'photo_print' : processType;
+      const finalProcessType: DarkroomProcessType = activeMode === 'scan' 
+        ? 'film_scan' 
+        : activeMode === 'print' 
+        ? 'photo_print' 
+        : processType;
 
       const newRes = await api.createDarkroomReservation({
         member_id: verifiedMember.id,
         student_number: verifiedMember.student_number,
-        department: department.trim(),
+        department: activeMode === 'scan'
+          ? (verifiedMember.department && verifiedMember.department !== 'Yıldız Teknik Üniversitesi' ? verifiedMember.department : 'YTÜ')
+          : department.trim(),
         date: selectedDate,
         slot_id: selectedSlot.id,
-        slot_time: `${selectedSlot.startTime} - ${selectedSlot.endTime}`,
+        slot_time: activeMode === 'scan' ? 'Film Teslim & Tarama Günü' : `${selectedSlot.startTime} - ${selectedSlot.endTime}`,
         process_type: finalProcessType,
-        film_count: activeMode === 'print' ? Number(printCount) : Number(filmCount),
-        film_brands_and_asa: filmCount > 1 ? filmBrandsAndAsa.trim() : null,
+        film_count: activeMode === 'scan' ? 1 : activeMode === 'print' ? Number(printCount) : Number(filmCount),
+        film_brands_and_asa: activeMode === 'scan' ? (scanFilmBrand.trim() || null) : filmCount > 1 ? filmBrandsAndAsa.trim() : null,
         different_asa_warning_ack: differentAsaAck,
         has_washed_film_before: hasWashedFilmBefore ?? undefined,
         has_entered_darkroom_before: hasEnteredDarkroomBefore ?? undefined,
         knows_darkroom_rules: knowsDarkroomRules ?? undefined,
         paper_size: activeMode === 'print' ? paperSize : null,
+        fee: activeMode === 'scan' ? SCAN_PRICE : undefined,
+        scanner_model: activeMode === 'scan' ? SCAN_DEVICE_NAME : undefined,
+        film_format: activeMode === 'scan' ? scanFilmFormat : undefined,
+        film_type: activeMode === 'scan' ? scanFilmType : undefined,
+        scan_resolution: activeMode === 'scan' ? '3200 DPI (JPEG)' : undefined,
+        delivery_method: activeMode === 'scan' ? 'WeTransfer Bağlantısı' : undefined,
         chemical_source: finalProcessType === 'film_scan' ? 'personal' : chemicalSource,
         experience_level: experienceLevel,
-        needs_assistance: needsAssistance,
+        needs_assistance: activeMode === 'scan' ? false : needsAssistance,
         notes: notes.trim() || null,
         status: 'pending'
       });
@@ -408,7 +549,7 @@ export const DarkroomPage: React.FC<DarkroomPageProps> = ({ onNavigate }) => {
       case 'photo_print':
         return { label: 'Kağıda Fotoğraf Baskısı', color: 'border-white/20 bg-white/5 text-white' };
       case 'film_scan':
-        return { label: 'Film Tarama', color: 'border-white/20 bg-white/5 text-white' };
+        return { label: 'Film Tarama (Epson V600 • 50 ₺)', color: 'border-amber-400/30 bg-amber-400/10 text-amber-300' };
     }
   };
 
@@ -455,20 +596,20 @@ export const DarkroomPage: React.FC<DarkroomPageProps> = ({ onNavigate }) => {
           </div>
           <div>
             <span className="text-white/30 uppercase mr-2 tracking-wider">Erişim:</span>
-            <span className="text-white">Aktif Üyeler</span>
+            <span className="text-white">Aktif & Normal Üyeler</span>
           </div>
         </div>
       </AppleReveal>
 
       {/* Mode Switcher: Apple Segmented Control */}
-      <AppleReveal delay={120} variant="subtle" className="p-1.5 rounded-2xl bg-white/[0.03] border border-white/[0.08] flex flex-col sm:flex-row gap-1.5">
+      <AppleReveal delay={120} variant="subtle" className="p-1.5 rounded-2xl bg-white/[0.03] border border-white/[0.08] grid grid-cols-1 md:grid-cols-3 gap-2">
         <button
           type="button"
           onClick={() => {
             setActiveMode('wash');
             setSelectedSlotId(null);
           }}
-          className={`flex-1 p-4 rounded-xl text-left transition-all flex items-start gap-3.5 cursor-pointer ${
+          className={`p-4 rounded-xl text-left transition-all flex items-start gap-3.5 cursor-pointer ${
             activeMode === 'wash'
               ? 'bg-white shadow-lg'
               : 'text-[#ded0d9]/60 hover:text-white hover:bg-white/[0.03]'
@@ -476,19 +617,58 @@ export const DarkroomPage: React.FC<DarkroomPageProps> = ({ onNavigate }) => {
         >
           <Droplets className={`w-5 h-5 shrink-0 mt-0.5 ${activeMode === 'wash' ? '!text-[#1c020d]' : 'text-[#ded0d9]/40'}`} />
           <div>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
               <span className={`text-sm font-semibold tracking-tight ${activeMode === 'wash' ? '!text-[#1c020d]' : 'text-[#ded0d9]'}`}>
-                Film Yıkama & Tarama
+                S/B Film Yıkama
               </span>
-              {activeMode === 'wash' && (
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase tracking-wider bg-black border border-white/25 shadow-md backdrop-blur-md">
-                  <span className="w-1.5 h-1.5 rounded-full bg-sky-400 shadow-[0_0_8px_rgba(56,189,248,0.9)] shrink-0" />
+              {activeMode === 'wash' ? (
+                <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase tracking-wider bg-black border border-white/25 shadow-md">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.9)] shrink-0" />
                   <span style={{ color: '#ffffff' }} className="!text-white font-bold">SEÇİLİ</span>
+                </span>
+              ) : (
+                <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-white/5 border border-white/10 text-white/50">
+                  Ücretsiz
                 </span>
               )}
             </div>
             <p className={`text-xs mt-1 leading-normal ${activeMode === 'wash' ? '!text-[#1c020d]/75' : 'text-[#ded0d9]/60'}`}>
-              Film tankı ile S/B film banyosu veya negatif film tarayıcı seansı
+              Film tankı ile 35mm veya 120 siyah-beyaz negatif film banyosu
+            </p>
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setActiveMode('scan');
+            setSelectedSlotId(null);
+          }}
+          className={`p-4 rounded-xl text-left transition-all flex items-start gap-3.5 cursor-pointer relative overflow-hidden ${
+            activeMode === 'scan'
+              ? 'bg-white shadow-lg ring-1 ring-sky-400/50'
+              : 'text-[#ded0d9]/60 hover:text-white hover:bg-white/[0.03] border border-sky-400/20 bg-sky-950/10'
+          }`}
+        >
+          <Scan className={`w-5 h-5 shrink-0 mt-0.5 ${activeMode === 'scan' ? '!text-[#1c020d]' : 'text-sky-400'}`} />
+          <div>
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className={`text-sm font-semibold tracking-tight ${activeMode === 'scan' ? '!text-[#1c020d]' : 'text-white'}`}>
+                Film Tarama (Epson V600)
+              </span>
+              {activeMode === 'scan' ? (
+                <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase tracking-wider bg-black border border-white/25 shadow-md">
+                  <span className="w-1.5 h-1.5 rounded-full bg-sky-400 shadow-[0_0_8px_rgba(56,189,248,0.9)] shrink-0" />
+                  <span style={{ color: '#ffffff' }} className="!text-white font-bold">50 ₺ • SEÇİLİ</span>
+                </span>
+              ) : (
+                <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-amber-400/20 border border-amber-400/30 text-amber-300 font-bold">
+                  50 ₺ / Film
+                </span>
+              )}
+            </div>
+            <p className={`text-xs mt-1 leading-normal ${activeMode === 'scan' ? '!text-[#1c020d]/75' : 'text-[#ded0d9]/70'}`}>
+              Epson Perfection V600 ile 6400 DPI tarama (Çar-Per-Cum • Maks 1 Film/Gün)
             </p>
           </div>
         </button>
@@ -499,7 +679,7 @@ export const DarkroomPage: React.FC<DarkroomPageProps> = ({ onNavigate }) => {
             setActiveMode('print');
             setSelectedSlotId(null);
           }}
-          className={`flex-1 p-4 rounded-xl text-left transition-all flex items-start gap-3.5 cursor-pointer ${
+          className={`p-4 rounded-xl text-left transition-all flex items-start gap-3.5 cursor-pointer ${
             activeMode === 'print'
               ? 'bg-white shadow-lg'
               : 'text-[#ded0d9]/60 hover:text-white hover:bg-white/[0.03]'
@@ -507,14 +687,18 @@ export const DarkroomPage: React.FC<DarkroomPageProps> = ({ onNavigate }) => {
         >
           <ImageIcon className={`w-5 h-5 shrink-0 mt-0.5 ${activeMode === 'print' ? '!text-[#1c020d]' : 'text-[#ded0d9]/40'}`} />
           <div>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
               <span className={`text-sm font-semibold tracking-tight ${activeMode === 'print' ? '!text-[#1c020d]' : 'text-[#ded0d9]'}`}>
                 Kağıda Fotoğraf Baskısı
               </span>
-              {activeMode === 'print' && (
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase tracking-wider bg-black border border-white/25 shadow-md backdrop-blur-md">
+              {activeMode === 'print' ? (
+                <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase tracking-wider bg-black border border-white/25 shadow-md">
                   <span className="w-1.5 h-1.5 rounded-full bg-sky-400 shadow-[0_0_8px_rgba(56,189,248,0.9)] shrink-0" />
                   <span style={{ color: '#ffffff' }} className="!text-white font-bold">SEÇİLİ</span>
+                </span>
+              ) : (
+                <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-white/5 border border-white/10 text-white/50">
+                  Agrandisör
                 </span>
               )}
             </div>
@@ -525,8 +709,57 @@ export const DarkroomPage: React.FC<DarkroomPageProps> = ({ onNavigate }) => {
         </button>
       </AppleReveal>
 
-      {/* Notice when no slots are open in the system */}
-      {slots.length === 0 && (
+      {/* EPSON V600 PHOTO SHOWCASE CARD (Visible when Film Tarama is Active) */}
+      {activeMode === 'scan' && (
+        <AppleReveal delay={140} className="p-6 sm:p-7 rounded-3xl border border-sky-400/20 bg-gradient-to-br from-sky-950/25 via-black/40 to-black/30 backdrop-blur-xl space-y-4 shadow-xl">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-white/[0.08]">
+            <div className="flex items-center gap-3.5">
+              <div className="w-12 h-12 rounded-2xl bg-sky-400/10 border border-sky-400/30 flex items-center justify-center text-sky-300 shrink-0 shadow-inner">
+                <Scan className="w-6 h-6" />
+              </div>
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="text-[10px] font-mono uppercase tracking-[0.2em] text-sky-300 font-bold">
+                    Kulüp Tarayıcı İstasyonu
+                  </span>
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-amber-400/20 text-amber-300 border border-amber-400/30">
+                    50 ₺ / Film
+                  </span>
+                </div>
+                <h3 className="text-xl sm:text-2xl font-bold text-white font-club tracking-tight mt-0.5">
+                  Epson Perfection V600 Photo
+                </h3>
+              </div>
+            </div>
+            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white/5 border border-white/10 text-xs font-mono text-white/80 shrink-0">
+              <Calendar className="w-4 h-4 text-sky-400" />
+              <span>Yalnızca Çarşamba • Perşembe • Cuma</span>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1 text-xs font-mono">
+            <div className="p-3.5 rounded-xl bg-black/40 border border-white/10 space-y-1">
+              <span className="text-[10px] text-white/40 uppercase block">Tarama Ücreti</span>
+              <strong className="text-amber-300 text-sm block font-bold">50 ₺ / Rulo</strong>
+            </div>
+            <div className="p-3.5 rounded-xl bg-black/40 border border-white/10 space-y-1">
+              <span className="text-[10px] text-white/40 uppercase block">Günlük Kapasite</span>
+              <strong className="text-emerald-400 text-sm block font-bold">Maks 1 Film / Gün</strong>
+            </div>
+            <div className="p-3.5 rounded-xl bg-black/40 border border-white/10 space-y-1">
+              <span className="text-[10px] text-white/40 uppercase block">Tarama Günleri</span>
+              <strong className="text-sky-300 text-sm block font-bold">Çar - Per - Cum</strong>
+            </div>
+            <div className="p-3.5 rounded-xl bg-black/40 border border-white/10 space-y-1">
+              <span className="text-[10px] text-white/40 uppercase block">Format Desteği</span>
+              <strong className="text-white text-sm block font-bold">35mm & 120</strong>
+            </div>
+          </div>
+        </AppleReveal>
+      )}
+
+      {/* Notice when no slots are open in the system (only for wash & print) */}
+      {activeMode !== 'scan' && slots.length === 0 && (
         <div className="p-5 rounded-2xl border border-white/10 bg-black/25 flex items-start gap-4 shadow-sm">
           <Clock className="w-5 h-5 text-white/40 shrink-0 mt-0.5" />
           <div className="space-y-1 text-xs">
@@ -648,20 +881,38 @@ export const DarkroomPage: React.FC<DarkroomPageProps> = ({ onNavigate }) => {
                   {/* Slot Availability Indicator */}
                   {cell.isCurrentMonth && !cell.isPast && (
                     <div className="mt-1">
-                      {!hasOpen ? (
-                        <span className="text-[9px] font-mono text-white/20 block truncate">
-                          Kapalı
-                        </span>
-                      ) : isFull ? (
-                        <span className={`text-[9px] font-mono block truncate ${isSelected ? 'text-black/60 font-semibold' : 'text-white/40'}`}>
-                          Dolu
-                        </span>
+                      {activeMode === 'scan' ? (
+                        !isScanningDay(cell.dateStr) ? (
+                          <span className="text-[9px] font-mono text-white/20 block truncate">
+                            Tarama Yok
+                          </span>
+                        ) : isFull ? (
+                          <span className={`text-[9px] font-mono block truncate ${isSelected ? 'text-black font-semibold' : 'text-rose-400 font-semibold'}`}>
+                            DOLU (1/1)
+                          </span>
+                        ) : (
+                          <span className={`text-[9px] font-mono block truncate ${
+                            isSelected ? 'text-black font-semibold' : 'text-emerald-400 font-medium'
+                          }`}>
+                            Müsait (1 Film)
+                          </span>
+                        )
                       ) : (
-                        <span className={`text-[9px] font-mono block truncate ${
-                          isSelected ? 'text-black font-semibold' : 'text-emerald-400 font-medium'
-                        }`}>
-                          {availableCount} seans
-                        </span>
+                        !hasOpen ? (
+                          <span className="text-[9px] font-mono text-white/20 block truncate">
+                            Kapalı
+                          </span>
+                        ) : isFull ? (
+                          <span className={`text-[9px] font-mono block truncate ${isSelected ? 'text-black/60 font-semibold' : 'text-white/40'}`}>
+                            Dolu
+                          </span>
+                        ) : (
+                          <span className={`text-[9px] font-mono block truncate ${
+                            isSelected ? 'text-black font-semibold' : 'text-emerald-400 font-medium'
+                          }`}>
+                            {availableCount} seans
+                          </span>
+                        )
                       )}
                     </div>
                   )}
@@ -675,22 +926,22 @@ export const DarkroomPage: React.FC<DarkroomPageProps> = ({ onNavigate }) => {
             <div className="flex items-center gap-4 flex-wrap">
               <div className="flex items-center gap-1.5">
                 <span className="w-2 h-2 rounded-full bg-emerald-400" />
-                <span>Açık Seans Var</span>
+                <span>{activeMode === 'scan' ? 'Tarama Müsait (Çar-Per-Cum)' : 'Açık Seans Var'}</span>
               </div>
               <div className="flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-white/40" />
-                <span>Tüm Seanslar Dolu</span>
+                <span className="w-2 h-2 rounded-full bg-rose-400" />
+                <span>{activeMode === 'scan' ? 'Kota Dolu (Günde 1 Film)' : 'Tüm Seanslar Dolu'}</span>
               </div>
               <div className="flex items-center gap-1.5">
                 <span className="w-2 h-2 rounded-full bg-white/15" />
-                <span>Kapalı</span>
+                <span>{activeMode === 'scan' ? 'Tarama Kapalı Gün' : 'Kapalı'}</span>
               </div>
               <div className="flex items-center gap-1.5">
                 <span className="w-2 h-2 rounded-full bg-white/60" />
                 <span>Bugün</span>
               </div>
             </div>
-            <span>Her seans 1,5 saattir</span>
+            <span>{activeMode === 'scan' ? '50 ₺ / Film • Günde Maks 1 Film' : 'Her seans 1,5 saattir'}</span>
           </div>
         </div>
 
@@ -698,18 +949,65 @@ export const DarkroomPage: React.FC<DarkroomPageProps> = ({ onNavigate }) => {
         <div className="lg:col-span-5 rounded-3xl border border-white/10 bg-black/25 p-6 sm:p-7 space-y-5 shadow-sm">
           <div>
             <span className="text-[10px] font-mono tracking-[0.2em] uppercase text-white/40 block">
-              2. Adım: Seans Saati
+              {activeMode === 'scan' ? '2. Adım: Tarama Günü Durumu' : '2. Adım: Seans Saati'}
             </span>
             <h3 className="text-xl font-bold tracking-tight text-white capitalize mt-1">
               {formattedSelectedDateTurkish}
             </h3>
             <p className="text-xs text-white/50 font-light mt-1">
-              {activeMode === 'wash' ? 'Film yıkama / tarama' : 'Kağıda fotoğraf baskısı'} için uygun saati belirleyin:
+              {activeMode === 'scan' ? 'Seçtiğiniz tarihteki film tarama kotası ve randevu durumu:' : activeMode === 'wash' ? 'Film yıkama için uygun saati belirleyin:' : 'Kağıda fotoğraf baskısı için uygun saati belirleyin:'}
             </p>
           </div>
 
-          {/* Slots List */}
-          {slotsOnSelectedDate.length === 0 ? (
+          {/* Slots / Availability State */}
+          {activeMode === 'scan' ? (
+            !isScanningDay(selectedDate) ? (
+              <div className="p-8 rounded-2xl border border-dashed border-amber-400/20 bg-amber-400/5 text-center space-y-3">
+                <Calendar className="w-6 h-6 text-amber-300 mx-auto" />
+                <div className="space-y-1">
+                  <h4 className="text-sm font-semibold text-white tracking-tight">
+                    Yalnızca Çarşamba, Perşembe ve Cuma
+                  </h4>
+                  <p className="text-xs text-white/60 font-light leading-relaxed max-w-xs mx-auto">
+                    Epson V600 film tarama randevuları kulüp takvimimiz gereğince yalnızca <strong className="text-white">Çarşamba, Perşembe ve Cuma</strong> günleri alınabilmektedir. Lütfen takvimden bu günlerden birini seçiniz.
+                  </p>
+                </div>
+              </div>
+            ) : getExistingScanOnDate(selectedDate) ? (
+              <div className="p-8 rounded-2xl border border-dashed border-rose-500/20 bg-rose-500/5 text-center space-y-3">
+                <AlertTriangle className="w-6 h-6 text-rose-400 mx-auto" />
+                <div className="space-y-1">
+                  <h4 className="text-sm font-semibold text-white tracking-tight">
+                    Günlük Film Tarama Kotası Dolmuştur
+                  </h4>
+                  <p className="text-xs text-white/60 font-light leading-relaxed max-w-xs mx-auto">
+                    Epson V600 ile <strong className="text-white">günde maksimum 1 film</strong> taranabilmektedir. Bu tarih için kota dolmuştur, lütfen başka bir Çarşamba, Perşembe veya Cuma günü seçiniz.
+                  </p>
+                </div>
+              </div>
+            ) : (
+              <div className="p-6 rounded-2xl border border-emerald-500/30 bg-emerald-500/[0.08] space-y-4">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2.5 text-emerald-300 font-semibold text-sm">
+                    <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
+                    <span>Tarama Kotası Müsait</span>
+                  </div>
+                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-amber-400/20 text-amber-300 border border-amber-400/30">
+                    50 ₺
+                  </span>
+                </div>
+
+                <p className="text-xs text-white/70 font-light leading-relaxed">
+                  <strong className="text-white">{formattedSelectedDateTurkish}</strong> günü için film tarama randevunuz uygundur. Filminizi bu tarihte kulüp odamıza teslim edebilirsiniz. Tarama yönetim tarafından yapılacak ve fotoğraflarınız WeTransfer bağlantısıyla iletilecektir.
+                </p>
+
+                <div className="pt-3 border-t border-white/10 flex items-center justify-between text-xs font-mono">
+                  <span className="text-white/50">Cihaz: Epson V600 Photo</span>
+                  <span className="text-emerald-400 font-bold">Kota: 1 Film (Müsait)</span>
+                </div>
+              </div>
+            )
+          ) : slotsOnSelectedDate.length === 0 ? (
             <div className="p-8 rounded-2xl border border-dashed border-white/10 text-center space-y-3">
               <Clock className="w-6 h-6 text-white/30 mx-auto" />
               <div className="space-y-1">
@@ -810,10 +1108,14 @@ export const DarkroomPage: React.FC<DarkroomPageProps> = ({ onNavigate }) => {
             <div className="p-4 rounded-2xl border border-white/15 bg-black/35 text-xs space-y-1">
               <div className="flex items-center gap-1.5 text-white font-semibold">
                 <CheckCircle2 className="w-3.5 h-3.5 text-white" />
-                <span>Seçilen Seans</span>
+                <span>{activeMode === 'scan' ? 'Seçilen Tarama Günü' : 'Seçilen Seans'}</span>
               </div>
               <p className="text-white/70 font-light">
-                <strong>{formattedSelectedDateTurkish}</strong> • <strong>{selectedSlot.startTime} – {selectedSlot.endTime}</strong> (1,5 saat)
+                {activeMode === 'scan' ? (
+                  <span><strong>{formattedSelectedDateTurkish}</strong> • <strong>Film Teslim & Tarama (50 ₺)</strong></span>
+                ) : (
+                  <span><strong>{formattedSelectedDateTurkish}</strong> • <strong>{selectedSlot.startTime} – {selectedSlot.endTime}</strong> (1,5 saat)</span>
+                )}
               </p>
             </div>
           )}
@@ -827,10 +1129,10 @@ export const DarkroomPage: React.FC<DarkroomPageProps> = ({ onNavigate }) => {
             3. Adım: Bilgiler & Deneyim Anketi
           </span>
           <h3 className="text-2xl sm:text-3xl font-bold tracking-tight text-white font-club mt-1">
-            {activeMode === 'wash' ? 'Film Yıkama & Tarama Bilgi Formu' : 'Kağıda Fotoğraf Baskısı Bilgi Formu'}
+            {activeMode === 'scan' ? 'Epson V600 Film Tarama Bilgi Formu' : activeMode === 'wash' ? 'Film Yıkama Bilgi Formu' : 'Kağıda Fotoğraf Baskısı Bilgi Formu'}
           </h3>
           <p className="text-xs sm:text-sm text-white/50 font-light mt-1">
-            Laboratuvar güvenliği ve kimyasal hazırlığı için aşağıdaki bilgileri eksiksiz yanıtlayınız.
+            {activeMode === 'scan' ? 'Epson Perfection V600 Photo ile optik tarama ayarlarınızı ve film detaylarınızı eksiksiz belirleyiniz.' : 'Laboratuvar güvenliği ve kimyasal hazırlığı için aşağıdaki bilgileri eksiksiz yanıtlayınız.'}
           </p>
         </div>
 
@@ -873,49 +1175,62 @@ export const DarkroomPage: React.FC<DarkroomPageProps> = ({ onNavigate }) => {
               </div>
             )}
 
-            {verifiedMember && (
-              <div className="flex items-center justify-between p-4 rounded-xl border border-white/15 bg-black/35 text-xs">
-                <div className="flex items-center gap-3">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                  <div>
-                    <strong className="text-white font-semibold">{verifiedMember.full_name}</strong>
-                    <span className="text-white/60 block text-[11px] font-light">
-                      {verifiedMember.role === 'admin' || verifiedMember.role === 'board' || verifiedMember.member_type === 'board' ? (
-                        <>
-                          {verifiedMember.department} • <strong className="text-white font-semibold">Yönetim Kurulu Üyesi</strong>
-                        </>
-                      ) : verifiedMember.role === 'audit' || verifiedMember.member_type === 'audit' ? (
-                        <>
-                          {verifiedMember.department} • {verifiedMember.student_number} • <strong className="text-white font-semibold">Denetim Kurulu Üyesi</strong>
-                        </>
-                      ) : (
-                        <>
-                          {verifiedMember.department} • {verifiedMember.student_number} • <strong className="text-white font-semibold">Aktif Üye</strong>
-                        </>
-                      )}
-                    </span>
+            {verifiedMember && (() => {
+              const tier = resolveMemberTier(verifiedMember);
+              const isBoard = tier === 'board' || verifiedMember.role === 'admin' || verifiedMember.role === 'board';
+              const isAudit = tier === 'audit' || verifiedMember.role === 'audit';
+              const isActive = tier === 'active' || tier === 'honorary_active' || isStudentInActiveWhitelist(verifiedMember.student_number);
+              const tierLabel = isBoard ? 'Yönetim Kurulu Üyesi' : isAudit ? 'Denetim Kurulu Üyesi' : isActive ? 'Aktif Üye' : 'Normal Üye';
+              const badgeLabel = isBoard ? 'Yönetim' : isAudit ? 'Denetim' : isActive ? 'Aktif Üye' : 'Normal Üye';
+              const badgeClasses = isBoard
+                ? 'text-amber-300 border-amber-400/30 bg-amber-400/10'
+                : isAudit
+                ? 'text-purple-300 border-purple-400/30 bg-purple-400/10'
+                : isActive
+                ? 'text-emerald-400 border-emerald-400/30 bg-emerald-400/10'
+                : 'text-sky-300 border-sky-400/30 bg-sky-400/10';
+
+              return (
+                <div className="flex items-center justify-between p-4 rounded-xl border border-white/15 bg-black/35 text-xs">
+                  <div className="flex items-center gap-3">
+                    <CheckCircle2 className={`w-4 h-4 shrink-0 ${isActive ? 'text-emerald-400' : isBoard ? 'text-amber-400' : isAudit ? 'text-purple-400' : 'text-sky-400'}`} />
+                    <div>
+                      <strong className="text-white font-semibold">{verifiedMember.full_name}</strong>
+                      <span className="text-white/60 block text-[11px] font-light mt-0.5">
+                        {verifiedMember.department || 'Yıldız Teknik Üniversitesi'} • {verifiedMember.student_number} • <strong className={isBoard ? 'text-amber-300' : isAudit ? 'text-purple-300' : isActive ? 'text-emerald-400' : 'text-sky-300'}>{tierLabel}</strong>
+                        <span className="block text-[10px] text-white/40 mt-0.5">
+                          {isActive
+                            ? 'Erken rezervasyon & bireysel film tarama/karanlık oda hakkı tanımlı'
+                            : isBoard || isAudit
+                            ? 'Yetkili üye • Laboratuvar ve tarayıcı kullanım yetkisi açık'
+                            : 'Kulüp normal üyesi • Film tarama & karanlık oda randevu hakkı tanımlı'}
+                        </span>
+                      </span>
+                    </div>
                   </div>
+                  <span className={`text-[10px] font-mono border px-2.5 py-0.5 rounded-full ${badgeClasses}`}>
+                    {badgeLabel}
+                  </span>
                 </div>
-                <span className="text-[10px] font-mono text-emerald-400 border border-emerald-400/30 px-2.5 py-0.5 rounded-full">
-                  Onaylı Üye
-                </span>
-              </div>
-            )}
+              );
+            })()}
           </div>
 
-          {/* Bölüm Field */}
-          <div className="space-y-2">
-            <label className="text-xs font-mono uppercase tracking-wider text-white/70 block">
-              Hangi Bölümde Okuyorsunuz? *
-            </label>
-            <input
-              type="text"
-              placeholder="Örn: Fotoğraf ve Video, Mimarlık, Bilgisayar Mühendisliği, İletişim..."
-              value={department}
-              onChange={(e) => setDepartment(e.target.value)}
-              className="w-full px-4 py-3 rounded-xl bg-black/35 border border-white/10 text-white text-xs placeholder:text-white/35 focus:outline-none focus:border-white/40 focus:ring-1 focus:ring-white/40 transition-all"
-            />
-          </div>
+          {/* Bölüm Field (Karanlık oda & baskı için istenir) */}
+          {activeMode !== 'scan' && (
+            <div className="space-y-2">
+              <label className="text-xs font-mono uppercase tracking-wider text-white/70 block">
+                Hangi Bölümde Okuyorsunuz? *
+              </label>
+              <input
+                type="text"
+                placeholder="Örn: Fotoğraf ve Video, Mimarlık, Bilgisayar Mühendisliği, İletişim..."
+                value={department}
+                onChange={(e) => setDepartment(e.target.value)}
+                className="w-full px-4 py-3 rounded-xl bg-black/35 border border-white/10 text-white text-xs placeholder:text-white/35 focus:outline-none focus:border-white/40 focus:ring-1 focus:ring-white/40 transition-all"
+              />
+            </div>
+          )}
 
           {/* SAME-DAY CONFLICT WARNING */}
           {memberConflictOnSelectedDate && (
@@ -1173,6 +1488,208 @@ export const DarkroomPage: React.FC<DarkroomPageProps> = ({ onNavigate }) => {
             </div>
           )}
 
+          {/* MODE 3: FILM TARAMA (EPSON PERFECTION V600 PHOTO) SPECIFIC FIELDS */}
+          {activeMode === 'scan' && (
+            <div className="p-5 sm:p-6 rounded-2xl border border-sky-400/20 bg-sky-950/10 space-y-6">
+              <div className="border-b border-white/[0.06] pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                  <span className="text-xs font-mono uppercase tracking-wider text-sky-300 font-bold block">
+                    Epson Perfection V600 Photo • Film Tarama Parametreleri
+                  </span>
+                  <p className="text-[11px] text-white/50 mt-0.5 font-light">
+                    Optik film tarayıcımızın ayarlarını ve filminizin formatını belirleyiniz:
+                  </p>
+                </div>
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-400/20 border border-amber-400/30 text-amber-300 text-xs font-mono font-bold self-start sm:self-auto">
+                  50 ₺ / Film
+                </span>
+              </div>
+
+              {/* Film Formatı (35mm vs 120) */}
+              <div className="space-y-2">
+                <label className="text-xs font-mono uppercase tracking-wider text-white/70 block">
+                  Film Formatı (Boyutu) *
+                </label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setScanFilmFormat('35mm')}
+                    className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer flex items-center justify-between ${
+                      scanFilmFormat === '35mm'
+                        ? 'bg-white text-black border-white shadow-md'
+                        : 'border-white/10 bg-black/30 hover:bg-black/40 text-white/60 hover:text-white hover:border-white/25'
+                    }`}
+                  >
+                    <div>
+                      <strong className="text-xs block font-semibold">35mm Standart Film</strong>
+                      <span className={`text-[11px] block mt-0.5 ${scanFilmFormat === '35mm' ? 'text-black/70' : 'text-white/40'}`}>
+                        135 formatlı şerit negatifler
+                      </span>
+                    </div>
+                    {scanFilmFormat === '35mm' && <Check className="w-4 h-4 text-black shrink-0" />}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setScanFilmFormat('120')}
+                    className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer flex items-center justify-between ${
+                      scanFilmFormat === '120'
+                        ? 'bg-white text-black border-white shadow-md'
+                        : 'border-white/10 bg-black/30 hover:bg-black/40 text-white/60 hover:text-white hover:border-white/25'
+                    }`}
+                  >
+                    <div>
+                      <strong className="text-xs block font-semibold">120 Orta Format</strong>
+                      <span className={`text-[11px] block mt-0.5 ${scanFilmFormat === '120' ? 'text-black/70' : 'text-white/40'}`}>
+                        6x4.5 / 6x6 / 6x7 / 6x9 negatifler
+                      </span>
+                    </div>
+                    {scanFilmFormat === '120' && <Check className="w-4 h-4 text-black shrink-0" />}
+                  </button>
+                </div>
+              </div>
+
+              {/* Film Emülsiyon Türü */}
+              <div className="space-y-2">
+                <label className="text-xs font-mono uppercase tracking-wider text-white/70 block">
+                  Film Emülsiyon Türü *
+                </label>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setScanFilmType('color_c41')}
+                    className={`p-3 rounded-xl border text-center transition-all cursor-pointer ${
+                      scanFilmType === 'color_c41'
+                        ? 'bg-white text-black border-white shadow-md font-semibold'
+                        : 'border-white/10 bg-black/30 hover:bg-black/40 text-white/60 hover:text-white'
+                    }`}
+                  >
+                    <span className="text-xs block">Renkli Negatif (C-41)</span>
+                    <span className={`text-[10px] block mt-0.5 ${scanFilmType === 'color_c41' ? 'text-black/70' : 'text-white/40'}`}>
+                      Standart renkli filmler
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setScanFilmType('bw')}
+                    className={`p-3 rounded-xl border text-center transition-all cursor-pointer ${
+                      scanFilmType === 'bw'
+                        ? 'bg-white text-black border-white shadow-md font-semibold'
+                        : 'border-white/10 bg-black/30 hover:bg-black/40 text-white/60 hover:text-white'
+                    }`}
+                  >
+                    <span className="text-xs block">Siyah-Beyaz Negatif</span>
+                    <span className={`text-[10px] block mt-0.5 ${scanFilmType === 'bw' ? 'text-black/70' : 'text-white/40'}`}>
+                      Geleneksel gümüş jelatin
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setScanFilmType('slide_e6')}
+                    className={`p-3 rounded-xl border text-center transition-all cursor-pointer ${
+                      scanFilmType === 'slide_e6'
+                        ? 'bg-white text-black border-white shadow-md font-semibold'
+                        : 'border-white/10 bg-black/30 hover:bg-black/40 text-white/60 hover:text-white'
+                    }`}
+                  >
+                    <span className="text-xs block">Pozitif / Dia (E-6 Slayt)</span>
+                    <span className={`text-[10px] block mt-0.5 ${scanFilmType === 'slide_e6' ? 'text-black/70' : 'text-white/40'}`}>
+                      Renkli dia filmler
+                    </span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Film Markası ve ASA Değeri */}
+              <div className="space-y-2">
+                <label className="text-xs font-mono uppercase tracking-wider text-white/70 block">
+                  Film Markası & Modeli & ASA (ISO) *
+                </label>
+                <input
+                  type="text"
+                  placeholder="Örn: Kodak Gold 200, Ilford HP5+ 400, Fujifilm C200, Cinestill 800T..."
+                  value={scanFilmBrand}
+                  onChange={(e) => setScanFilmBrand(e.target.value)}
+                  className="w-full px-4 py-3 rounded-xl bg-black/35 border border-white/10 text-white text-xs placeholder:text-white/35 focus:outline-none focus:border-white/40 focus:ring-1 focus:ring-white/40 transition-all"
+                />
+              </div>
+
+              {/* Tarama Çözünürlüğü & Format */}
+              <div className="p-4 rounded-xl border border-white/10 bg-black/35 flex items-center justify-between">
+                <div className="space-y-0.5">
+                  <span className="text-[10px] font-mono uppercase tracking-wider text-white/40 block">
+                    Optik Tarama Çözünürlüğü & Dosya Formatı
+                  </span>
+                  <strong className="text-sm font-mono text-white block">
+                    3200 DPI • JPEG
+                  </strong>
+                </div>
+                <span className="px-2.5 py-1 rounded-full text-[10px] font-mono border border-white/10 text-white/60 bg-white/5">
+                  Standart
+                </span>
+              </div>
+
+              {/* Teslimat Yöntemi */}
+              <div className="p-4 rounded-xl border border-white/10 bg-black/35 space-y-1.5">
+                <div className="flex items-center gap-2 text-white font-semibold text-xs">
+                  <Cloud className="w-4 h-4 text-sky-400" />
+                  <span>Teslimat Yöntemi: WeTransfer Bağlantısı</span>
+                </div>
+                <p className="text-[11px] text-white/60 font-light leading-relaxed">
+                  Taranan fotoğraflarınız tarama tamamlandığında sistemde kayıtlı iletişim bilginize <strong className="text-white">WeTransfer indirme bağlantısı</strong> olarak iletilecektir.
+                </p>
+              </div>
+
+              {/* Kota ve Fiyatlandırma Bilgilendirme Kartı */}
+              <div className="p-4 rounded-xl border border-amber-400/30 bg-amber-400/5 text-xs space-y-2">
+                <div className="flex items-center gap-2 font-semibold text-amber-200">
+                  <Info className="w-4 h-4 shrink-0 text-amber-400" />
+                  <span>Film Başına 50 ₺ & Günde Maksimum 1 Film Kuralı</span>
+                </div>
+                <p className="text-[11px] leading-relaxed text-amber-100/80 font-light">
+                  Kulüp cihazımızın ömrü ve üyelerimize eşit hak tanınması adına <strong className="text-white">günde maksimum 1 film</strong> taranabilmekte, film başına <strong className="text-white">50 ₺ kulüp katkı payı</strong> alınmaktadır.
+                </p>
+              </div>
+
+              {/* Onay Kutuları */}
+              <div className="space-y-3 pt-2">
+                <div className="flex items-start gap-3 p-3.5 rounded-xl border border-white/10 bg-black/35">
+                  <input
+                    type="checkbox"
+                    id="scanFeeAck"
+                    checked={scanFeeAck}
+                    onChange={(e) => setScanFeeAck(e.target.checked)}
+                    className="w-4 h-4 rounded text-white focus:ring-white bg-white/10 border-white/20 cursor-pointer mt-0.5"
+                  />
+                  <label htmlFor="scanFeeAck" className="text-xs text-white/90 cursor-pointer">
+                    <strong className="text-white block font-medium">50 ₺ Tarama Katkı Payı Onayı *</strong>
+                    <span className="text-[11px] text-white/50 block mt-0.5 font-light">
+                      Film teslimi esnasında kulüp kasasına film başına 50 ₺ tarama katkı payını ödeyeceğimi kabul ve taahhüt ediyorum.
+                    </span>
+                  </label>
+                </div>
+
+                <div className="flex items-start gap-3 p-3.5 rounded-xl border border-white/10 bg-black/35">
+                  <input
+                    type="checkbox"
+                    id="scanCleanStripsAck"
+                    checked={scanCleanStripsAck}
+                    onChange={(e) => setScanCleanStripsAck(e.target.checked)}
+                    className="w-4 h-4 rounded text-white focus:ring-white bg-white/10 border-white/20 cursor-pointer mt-0.5"
+                  />
+                  <label htmlFor="scanCleanStripsAck" className="text-xs text-white/90 cursor-pointer">
+                    <strong className="text-white block font-medium">Banyo Tamamlanmış ve Kuru Film Beyanı *</strong>
+                    <span className="text-[11px] text-white/50 block mt-0.5 font-light">
+                      Taranacak negatif filmin kimyasal banyosu tamamlanmış, tamamen kuru, tozdan arındırılmış ve 6'şar karelik standart şeritler halinde kesilmiş olarak teslim edileceğini onaylıyorum.
+                    </span>
+                  </label>
+                </div>
+              </div>
+            </div>
+          )}
+
           {/* MODE 2: KAĞIDA FOTOĞRAF BASKISI SPECIFIC FIELDS */}
           {activeMode === 'print' && (
             <div className="p-5 sm:p-6 rounded-2xl border border-white/10 bg-black/30 space-y-5">
@@ -1350,22 +1867,24 @@ export const DarkroomPage: React.FC<DarkroomPageProps> = ({ onNavigate }) => {
             </div>
           )}
 
-          {/* Assistance Option */}
-          <div className="flex items-start gap-3 p-4 rounded-xl border border-white/10 bg-black/30">
-            <input
-              type="checkbox"
-              id="needsAssistance"
-              checked={needsAssistance}
-              onChange={(e) => setNeedsAssistance(e.target.checked)}
-              className="w-4 h-4 rounded text-white focus:ring-white bg-white/10 border-white/20 cursor-pointer mt-0.5"
-            />
-            <label htmlFor="needsAssistance" className="text-xs text-white/80 cursor-pointer">
-              <strong className="text-white block font-medium">Yönetim Kurulu Nöbetçi Rehberlik Desteği İstiyorum</strong>
-              <span className="text-[11px] text-white/50 block mt-0.5 font-light">
-                İlk kez yapacaksanız nöbetçi yönetim kurulu üyemiz agrandisör ve banyoda baştan sona eşlik edecektir.
-              </span>
-            </label>
-          </div>
+          {/* Assistance Option (Karanlık oda & baskı için istenir) */}
+          {activeMode !== 'scan' && (
+            <div className="flex items-start gap-3 p-4 rounded-xl border border-white/10 bg-black/30">
+              <input
+                type="checkbox"
+                id="needsAssistance"
+                checked={needsAssistance}
+                onChange={(e) => setNeedsAssistance(e.target.checked)}
+                className="w-4 h-4 rounded text-white focus:ring-white bg-white/10 border-white/20 cursor-pointer mt-0.5"
+              />
+              <label htmlFor="needsAssistance" className="text-xs text-white/80 cursor-pointer">
+                <strong className="text-white block font-medium">Yönetim Kurulu Nöbetçi Rehberlik Desteği İstiyorum</strong>
+                <span className="text-[11px] text-white/50 block mt-0.5 font-light">
+                  İlk kez yapacaksanız nöbetçi yönetim kurulu üyemiz agrandisör ve banyoda baştan sona eşlik edecektir.
+                </span>
+              </label>
+            </div>
+          )}
 
           {/* Notes */}
           <div className="space-y-2">
@@ -1381,48 +1900,50 @@ export const DarkroomPage: React.FC<DarkroomPageProps> = ({ onNavigate }) => {
             />
           </div>
 
-          {/* Darkroom Rules & Guidelines */}
-          <div className="p-6 rounded-2xl border border-white/10 bg-black/30 space-y-4 text-xs">
-            <div className="flex items-center gap-2 font-semibold text-white tracking-tight">
-              <Info className="w-4 h-4 text-white/50 shrink-0" />
-              <span>YTÜFOK Karanlık Oda Kullanım Yönergesi & Kuralları</span>
-            </div>
-            <ul className="space-y-2 text-[11px] text-white/60 font-light leading-relaxed">
-              <li className="flex items-start gap-2">
-                <span className="text-white/30">•</span>
-                <span><strong className="text-white font-medium">Net 1,5 Saat:</strong> Her seans net 90 dakikadır. Süre bitiminde tankların durulanması ve tezgâh temizliği tamamlanmış olmalıdır.</span>
-              </li>
-              <li className="flex items-start gap-2">
-                <span className="text-white/30">•</span>
-                <span><strong className="text-white font-medium">Aynı Gün Kuralı:</strong> Film yıkama ve kağıda fotoğraf baskısı aynı güne alınamaz! Banyonun kuruması ve agrandisör düzeni gereği baskı farklı bir gün yapılmalıdır.</span>
-              </li>
-              <li className="flex items-start gap-2">
-                <span className="text-white/30">•</span>
-                <span><strong className="text-white font-medium">Kimyasal Güvenliği:</strong> Kullanılmış kimyasallar kesinlikle lavaboya dökülmez, kulübün kimyasal atık bidonuna boşaltılır.</span>
-              </li>
-              <li className="flex items-start gap-2">
-                <span className="text-white/30">•</span>
-                <span><strong className="text-white font-medium">Emniyet Lambası:</strong> Kırmızı emniyet lambası yanarken dışarıdan ışık sızmaması için kapı kilitli tutulmalıdır.</span>
-              </li>
-              <li className="flex items-start gap-2">
-                <span className="text-white/30">•</span>
-                <span><strong className="text-white font-medium">Zamanlama:</strong> Seans başlangıcından 10 dakika önce Kulüpler Vadisi kulüp odasında hazır bulunulmalıdır.</span>
-              </li>
-            </ul>
+          {/* Darkroom Rules & Guidelines (Karanlık oda & baskı için istenir) */}
+          {activeMode !== 'scan' && (
+            <div className="p-6 rounded-2xl border border-white/10 bg-black/30 space-y-4 text-xs">
+              <div className="flex items-center gap-2 font-semibold text-white tracking-tight">
+                <Info className="w-4 h-4 text-white/50 shrink-0" />
+                <span>YTÜFOK Karanlık Oda Kullanım Yönergesi & Kuralları</span>
+              </div>
+              <ul className="space-y-2 text-[11px] text-white/60 font-light leading-relaxed">
+                <li className="flex items-start gap-2">
+                  <span className="text-white/30">•</span>
+                  <span><strong className="text-white font-medium">Net 1,5 Saat:</strong> Her seans net 90 dakikadır. Süre bitiminde tankların durulanması ve tezgâh temizliği tamamlanmış olmalıdır.</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <span className="text-white/30">•</span>
+                  <span><strong className="text-white font-medium">Aynı Gün Kuralı:</strong> Film yıkama ve kağıda fotoğraf baskısı aynı güne alınamaz! Banyonun kuruması ve agrandisör düzeni gereği baskı farklı bir gün yapılmalıdır.</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <span className="text-white/30">•</span>
+                  <span><strong className="text-white font-medium">Kimyasal Güvenliği:</strong> Kullanılmış kimyasallar kesinlikle lavaboya dökülmez, kulübün kimyasal atık bidonuna boşaltılır.</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <span className="text-white/30">•</span>
+                  <span><strong className="text-white font-medium">Emniyet Lambası:</strong> Kırmızı emniyet lambası yanarken dışarıdan ışık sızmaması için kapı kilitli tutulmalıdır.</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <span className="text-white/30">•</span>
+                  <span><strong className="text-white font-medium">Zamanlama:</strong> Seans başlangıcından 10 dakika önce Kulüpler Vadisi kulüp odasında hazır bulunulmalıdır.</span>
+                </li>
+              </ul>
 
-            <div className="pt-3 border-t border-white/[0.06] flex items-center gap-2.5">
-              <input
-                type="checkbox"
-                id="rulesAccepted"
-                checked={rulesAccepted}
-                onChange={(e) => setRulesAccepted(e.target.checked)}
-                className="w-4 h-4 rounded text-white focus:ring-white bg-white/10 border-white/20 cursor-pointer"
-              />
-              <label htmlFor="rulesAccepted" className="text-xs text-white font-medium cursor-pointer">
-                Karanlık oda kurallarını, aynı gün kuralını ve güvenlik talimatlarını okudum, kabul ediyorum. *
-              </label>
+              <div className="pt-3 border-t border-white/[0.06] flex items-center gap-2.5">
+                <input
+                  type="checkbox"
+                  id="rulesAccepted"
+                  checked={rulesAccepted}
+                  onChange={(e) => setRulesAccepted(e.target.checked)}
+                  className="w-4 h-4 rounded text-white focus:ring-white bg-white/10 border-white/20 cursor-pointer"
+                />
+                <label htmlFor="rulesAccepted" className="text-xs text-white font-medium cursor-pointer">
+                  Karanlık oda kurallarını, aynı gün kuralını ve güvenlik talimatlarını okudum, kabul ediyorum. *
+                </label>
+              </div>
             </div>
-          </div>
+          )}
 
           {submitError && (
             <div className="p-4 rounded-xl border border-rose-500/30 bg-rose-500/[0.06] text-rose-300 text-xs flex items-center gap-2">
@@ -1436,21 +1957,37 @@ export const DarkroomPage: React.FC<DarkroomPageProps> = ({ onNavigate }) => {
             <div className="text-xs font-mono text-white/50">
               {selectedSlot ? (
                 <span>
-                  Seçilen Seans: <strong className="text-white">{formattedSelectedDateTurkish}</strong> • <strong className="text-white">{selectedSlot.startTime} – {selectedSlot.endTime}</strong>
+                  {activeMode === 'scan' ? (
+                    <>Seçilen Gün: <strong className="text-white">{formattedSelectedDateTurkish}</strong> (Film Teslim & Tarama • 50 ₺)</>
+                  ) : (
+                    <>Seçilen Seans: <strong className="text-white">{formattedSelectedDateTurkish}</strong> • <strong className="text-white">{selectedSlot.startTime} – {selectedSlot.endTime}</strong></>
+                  )}
                 </span>
               ) : (
-                <span className="text-white/30">Lütfen yukarıdaki takvimden bir seans seçiniz</span>
+                <span className="text-white/30">{activeMode === 'scan' ? 'Lütfen takvimden bir tarama günü seçiniz' : 'Lütfen yukarıdaki takvimden bir seans seçiniz'}</span>
               )}
             </div>
 
             <button
               type="submit"
-              disabled={submitting || !selectedSlotId || !verifiedMember || !rulesAccepted || Boolean(memberConflictOnSelectedDate)}
+              disabled={
+                submitting ||
+                !selectedSlotId ||
+                !verifiedMember ||
+                Boolean(memberConflictOnSelectedDate) ||
+                (activeMode === 'scan' ? (!scanFeeAck || !scanCleanStripsAck) : !rulesAccepted)
+              }
               className="w-full sm:w-auto px-8 py-3.5 rounded-xl text-xs font-semibold uppercase tracking-wider transition-all shadow-xl flex items-center justify-center gap-2 cursor-pointer bg-white text-black hover:bg-white/90 disabled:bg-white/10 disabled:text-white/20 disabled:cursor-not-allowed"
             >
-              <Droplets className="w-4 h-4" />
+              {activeMode === 'scan' ? <Scan className="w-4 h-4" /> : <Droplets className="w-4 h-4" />}
               <span>
-                {submitting ? 'Talep İletiliyor...' : activeMode === 'print' ? 'Fotoğraf Baskısı Randevusunu Tamamla' : 'Film Yıkama Randevusunu Tamamla'}
+                {submitting
+                  ? 'Talep İletiliyor...'
+                  : activeMode === 'scan'
+                  ? 'Epson V600 Film Tarama Randevusunu Tamamla (50 ₺)'
+                  : activeMode === 'print'
+                  ? 'Fotoğraf Baskısı Randevusunu Tamamla'
+                  : 'Film Yıkama Randevusunu Tamamla'}
               </span>
             </button>
           </div>
@@ -1471,7 +2008,9 @@ export const DarkroomPage: React.FC<DarkroomPageProps> = ({ onNavigate }) => {
               </h3>
 
               <p className="text-xs text-white/50 font-light">
-                Talebiniz yönetim kurulunun onayına iletildi. Onay durumu WhatsApp ve sistem üzerinden bildirilecektir.
+                {submittedReservation.process_type === 'film_scan'
+                  ? 'Epson V600 film tarama randevunuz oluşturuldu. Randevu saatinde filminizi kulüp odamıza getirebilirsiniz.'
+                  : 'Talebiniz yönetim kurulunun onayına iletildi. Onay durumu WhatsApp ve sistem üzerinden bildirilecektir.'}
               </p>
             </div>
 
@@ -1498,20 +2037,49 @@ export const DarkroomPage: React.FC<DarkroomPageProps> = ({ onNavigate }) => {
             {/* Details Summary */}
             <div className="p-5 rounded-2xl border border-white/10 bg-black/35 text-xs divide-y divide-white/[0.06]">
               <div className="flex justify-between py-2">
-                <span className="text-white/40">Tarih & Seans:</span>
-                <strong className="text-white font-mono">{submittedReservation.date} • {submittedReservation.slot_time} (90 dk)</strong>
+                <span className="text-white/40">{submittedReservation.process_type === 'film_scan' ? 'Tarama Günü:' : 'Tarih & Seans:'}</span>
+                <strong className="text-white font-mono">{submittedReservation.date} • {submittedReservation.slot_time}</strong>
               </div>
               <div className="flex justify-between py-2">
                 <span className="text-white/40">İşlem:</span>
                 <span className="text-white font-medium">{getProcessTypeBadge(submittedReservation.process_type).label}</span>
               </div>
+              {submittedReservation.process_type === 'film_scan' && (
+                <>
+                  <div className="flex justify-between py-2">
+                    <span className="text-white/40">Tarama Cihazı:</span>
+                    <strong className="text-sky-300 font-mono">Epson Perfection V600 Photo</strong>
+                  </div>
+                  <div className="flex justify-between py-2">
+                    <span className="text-white/40">Tarama Ücreti:</span>
+                    <strong className="text-amber-300 font-mono">50 ₺ (Teslimde Ödenir)</strong>
+                  </div>
+                  {submittedReservation.film_format && (
+                    <div className="flex justify-between py-2">
+                      <span className="text-white/40">Format & Detay:</span>
+                      <span className="text-white font-mono">{submittedReservation.film_format} {submittedReservation.film_brands_and_asa ? `• ${submittedReservation.film_brands_and_asa}` : ''}</span>
+                    </div>
+                  )}
+                  <div className="flex justify-between py-2">
+                    <span className="text-white/40">Çözünürlük:</span>
+                    <span className="text-white/80 font-mono">3200 DPI (JPEG)</span>
+                  </div>
+                  <div className="flex justify-between py-2">
+                    <span className="text-white/40">Teslimat:</span>
+                    <span className="text-white font-mono">WeTransfer Bağlantısı</span>
+                  </div>
+                </>
+              )}
               <div className="flex justify-between py-2">
-                <span className="text-white/40">Üye & Bölüm:</span>
-                <span className="text-white">{verifiedMember?.full_name} ({submittedReservation.department || verifiedMember?.department})</span>
+                <span className="text-white/40">Kulüp Üyesi:</span>
+                <span className="text-white">
+                  {verifiedMember?.full_name}
+                  {submittedReservation.department && submittedReservation.department !== 'YTÜ' ? ` (${submittedReservation.department})` : ''}
+                </span>
               </div>
               <div className="flex justify-between py-2">
                 <span className="text-white/40">Konum:</span>
-                <span className="text-white font-mono">Kulüpler Vadisi</span>
+                <span className="text-white font-mono">Kulüpler Vadisi • YTÜFOK Odası</span>
               </div>
             </div>
 
@@ -1539,41 +2107,6 @@ export const DarkroomPage: React.FC<DarkroomPageProps> = ({ onNavigate }) => {
           </div>
         </div>
       )}
-
-      {/* Darkroom Facility Info & Equipment Overview */}
-      <footer className="border-t border-white/[0.08] pt-12 space-y-6">
-        <div>
-          <span className="text-[10px] font-mono tracking-[0.2em] uppercase text-white/40 block">
-            Laboratuvar Altyapısı
-          </span>
-          <h3 className="text-xl font-bold tracking-tight text-white font-club mt-1">
-            Kulüpler Vadisi Karanlık Oda Envanteri
-          </h3>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 text-xs">
-          <div className="p-6 rounded-2xl border border-white/10 bg-black/25 space-y-2 shadow-sm">
-            <strong className="text-white text-sm block font-medium tracking-tight">Film Yıkama Tankları</strong>
-            <p className="text-white/50 font-light leading-relaxed">
-              3 adet çiftli ve tekli spiral film tankı; 35mm spiraller ile tam donanımlı banyo istasyonu.
-            </p>
-          </div>
-
-          <div className="p-6 rounded-2xl border border-white/10 bg-black/25 space-y-2 shadow-sm">
-            <strong className="text-white text-sm block font-medium tracking-tight">S/B Agrandisör</strong>
-            <p className="text-white/50 font-light leading-relaxed">
-              35mm kondansatörlü agrandisör, 50mm lens ve ayarlanabilir kadraj marjörü.
-            </p>
-          </div>
-
-          <div className="p-6 rounded-2xl border border-white/10 bg-black/25 space-y-2 shadow-sm">
-            <strong className="text-white text-sm block font-medium tracking-tight">Negatif Film Tarayıcı</strong>
-            <p className="text-white/50 font-light leading-relaxed">
-              35mm negatif tutucular; yüksek optik çözünürlüklü dijital film tarama ve arşiv istasyonu.
-            </p>
-          </div>
-        </div>
-      </footer>
 
     </div>
   );

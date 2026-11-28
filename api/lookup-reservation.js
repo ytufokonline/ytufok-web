@@ -127,9 +127,9 @@ export default async function handler(req, res) {
       eqQuery = eqQuery.eq('student_number', query);
     }
 
-    // Karanlık oda sorgusu
+    // Karanlık oda ve film tarama sorgusu
     let dkQuery = supabase.from('darkroom_reservations').select('*');
-    if (query.startsWith('KO-') || query.includes('-')) {
+    if (query.startsWith('KO-') || query.startsWith('FT-') || query.includes('-')) {
       dkQuery = dkQuery.eq('reservation_code', query);
     } else {
       dkQuery = dkQuery.eq('student_number', query);

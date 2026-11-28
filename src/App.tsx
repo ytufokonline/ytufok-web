@@ -268,6 +268,7 @@ export function App() {
 
         {activeTab === 'darkroom' && (
           <DarkroomPage
+            initialMode={initialRoute.initialDarkroomMode}
             onNavigate={handleNavigate}
           />
         )}

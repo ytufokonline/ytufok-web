@@ -619,6 +619,35 @@ export const api = {
       // ignore
     }
 
+    // 3. Yerel & Çevrimdışı ve Geliştirme Doğrulama Fallback'i:
+    // Öğrenci numarası formatı geçerliyse (en az 4 karakter):
+    // Aktif listedeyse -> Aktif Üye
+    // Değilse -> Normal Üye (Aktif üyelerle beraber normal üyeler de kullanabilir)
+    if (cleanNumber.length >= 4) {
+      const isActive = isStudentInActiveWhitelist(cleanNumber);
+      const tier: MemberType = isActive ? 'active' : 'normal';
+      const tierLabel = isActive ? 'Aktif Üye' : 'Normal Üye';
+
+      const localMember: Member = {
+        id: `mem-${cleanNumber}`,
+        student_number: cleanNumber,
+        full_name: `Kulüp Üyesi (${cleanNumber})`,
+        email: `${cleanNumber.toLowerCase()}@std.yildiz.edu.tr`,
+        phone: '+90 5XX XXX XX XX',
+        department: 'Yıldız Teknik Üniversitesi',
+        status: 'active',
+        member_type: tier,
+        penalty_count: 0,
+        role: 'member'
+      };
+
+      return {
+        success: true,
+        member: localMember,
+        message: `Hoş geldiniz, ${localMember.full_name}. ${tierLabel} olarak doğrulandınız.`
+      };
+    }
+
     return {
       success: false,
       message: 'Girdiğiniz öğrenci numarası kulüp üye listesinde bulunamadı.'
@@ -2091,10 +2120,17 @@ export const api = {
       // API erişilemezse yerel/doğrudan akışa devam et
     }
 
+    const isScan = payload.process_type === 'film_scan';
     const randomSuffix = Math.random().toString(36).substring(2, 6).toUpperCase();
-    const reservation_code = `KO-${new Date().getFullYear()}-${randomSuffix}`;
+    const prefix = isScan ? 'FT' : 'KO';
+    const reservation_code = `${prefix}-${new Date().getFullYear()}-${randomSuffix}`;
     const newReservation: DarkroomReservation = {
       ...payload,
+      fee: isScan ? 50 : payload.fee,
+      scanner_model: isScan ? 'Epson Perfection V600 Photo' : payload.scanner_model,
+      scan_resolution: isScan ? (payload.scan_resolution || '3200 DPI (JPEG)') : payload.scan_resolution,
+      delivery_method: isScan ? (payload.delivery_method || 'WeTransfer Bağlantısı') : payload.delivery_method,
+      film_count: isScan ? 1 : payload.film_count,
       id: `dk-res-${Date.now()}-${randomSuffix.toLowerCase()}`,
       reservation_code,
       created_at: new Date().toISOString()

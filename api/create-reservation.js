@@ -6,6 +6,18 @@ const SUPABASE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY ||
   process.env.VITE_SUPABASE_ANON_KEY ||
   'sb_publishable_FprSN-yF3DLUu8MRs-g7Yg_gSC9TQvj';
 
+function calculateEquipmentFee(name, category, id) {
+  const n = (name || '').toLowerCase();
+  const c = (category || '').toLowerCase();
+  const i = (id || '').toLowerCase();
+  if (i === 'e-6d' || n.includes('6d')) return 70;
+  if (i === 'e-5d2' || n.includes('5d mark 2') || n.includes('5d mark ii') || n.includes('5d2') || n.includes('5d')) return 60;
+  if (i === 'e-1000d' || n.includes('1000d')) return 30;
+  if (i === 'e-nikon' || (n.includes('nikon') && (c === 'camera' || n.includes('gövde') || n.includes('d5000')))) return 30;
+  if (c === 'lens' || n.includes('lens') || n.includes('objektif') || n.includes('macro') || n.includes('telefoto') || n.includes('18-55') || n.includes('50mm') || n.includes('85mm') || n.includes('70-200') || n.includes('17-40') || n.includes('24-105') || n.includes('10-20')) return 50;
+  return 0;
+}
+
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -124,8 +136,12 @@ export default async function handler(req, res) {
     // 6. TAKİP KODU VE KAYIT OLUŞTURMA
     const randomSuffix = Math.random().toString(36).substring(2, 6).toUpperCase();
     const reservation_code = `YTU-${new Date().getFullYear()}-${randomSuffix}`;
+    const fee = calculateEquipmentFee(eq.name, eq.category, eq.id);
 
     let fullNotes = cleanPurpose;
+    if (fee > 0) {
+      fullNotes += ` | Kiralama Bedeli: ${fee} ₺ (Teslimde Ödenir)`;
+    }
     if (cleanPhone) {
       fullNotes += ` | Tel: ${cleanPhone}`;
     }
@@ -165,10 +181,11 @@ export default async function handler(req, res) {
 
     return res.status(200).json({
       success: true,
-      data: inserted,
-      reservation: inserted,
+      data: { ...inserted, fee },
+      reservation: { ...inserted, fee },
+      fee,
       reservation_code,
-      message: `Rezervasyon talebiniz başarıyla oluşturuldu! Takip Kodunuz: ${reservation_code}.`
+      message: `Rezervasyon talebiniz başarıyla oluşturuldu! Takip Kodunuz: ${reservation_code}.${fee > 0 ? ` Kiralama Bedeli: ${fee} ₺ (Teslimde ödenir).` : ''}`
     });
   } catch (err) {
     return res.status(500).json({

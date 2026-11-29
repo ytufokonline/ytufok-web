@@ -31,7 +31,7 @@ import {
   INITIAL_EVENTS,
   INITIAL_EVALUATIONS
 } from '../data/initialData';
-import { checkTripBookingEligibility, resolveMemberTier, isStudentInActiveWhitelist, getNextBusinessDay, getPreviousBusinessDay, getLocalDateString } from '../utils/tripUtils';
+import { checkTripBookingEligibility, resolveMemberTier, isStudentInActiveWhitelist, getNextBusinessDay, getPreviousBusinessDay, getLocalDateString, getEquipmentRentalFee } from '../utils/tripUtils';
 
 // Kriptografik Yönetici Oturumu ve Önbellek (BULGU-05 Fix: Client-side sessionStorage manipülasyonu engellendi)
 let cachedAdminToken: string | null = null;
@@ -122,23 +122,28 @@ function normalizeMemberRecord(m: Member): Member {
   return m;
 }
 
-// Lens paket içeriklerinden parasoleyi arındırma filtresi
+// Lens paket içeriklerinden parasoleyi arındırma filtresi ve ekipman kiralama ücreti eşleme
 function sanitizeEquipmentItem(item: Equipment): Equipment {
-  if (item.category === 'lens') {
-    let desc = item.description || '';
+  const calculatedFee = getEquipmentRentalFee(item);
+  let updated: Equipment = {
+    ...item,
+    rental_fee: typeof item.rental_fee === 'number' && item.rental_fee >= 0 ? item.rental_fee : calculatedFee
+  };
+  if (updated.category === 'lens') {
+    let desc = updated.description || '';
     if (desc.toLowerCase().includes('parasol')) {
       desc = desc.replace(/,?\s*parasoley[i|ı|ü|u]?\s*,?/gi, '').replace(/\s+/g, ' ').trim();
     }
-    const contents = Array.isArray(item.package_contents)
-      ? item.package_contents.filter((c) => !c.toLowerCase().includes('parasol'))
+    const contents = Array.isArray(updated.package_contents)
+      ? updated.package_contents.filter((c) => !c.toLowerCase().includes('parasol'))
       : [];
-    return {
-      ...item,
+    updated = {
+      ...updated,
       description: desc,
       package_contents: contents
     };
   }
-  return item;
+  return updated;
 }
 
 // Rezervasyon ilişkisel nesnelerini Supabase tablosuna yazmadan önce temizleme
@@ -229,14 +234,15 @@ export const api = {
   // Anında (0ms) senkron başlangıç verisi (İlk React render için)
   getInitialSyncState() {
     const adminId = getActiveSessionAdminId();
-    const rawEvents = getLocalData<ClubEvent[]>('ytufok_local_club_events', []);
+    const rawEvents = getLocalData<ClubEvent[]>('ytufok_local_club_events', INITIAL_EVENTS);
     const cleanEvents = rawEvents.filter(e => !MOCK_EVENT_IDS.has(e.id));
-    const rawEvals = getLocalData<EventEvaluation[]>('ytufok_local_event_evaluations', []);
+    const finalEvents = cleanEvents.length > 0 ? cleanEvents : INITIAL_EVENTS;
+    const rawEvals = getLocalData<EventEvaluation[]>('ytufok_local_event_evaluations', INITIAL_EVALUATIONS);
     const cleanEvals = rawEvals.filter(e => !MOCK_EVAL_IDS.has(e.id) && !MOCK_EVENT_IDS.has(e.event_id));
 
     return {
       ...defaultInitialState,
-      events: cleanEvents,
+      events: finalEvents,
       eventEvaluations: cleanEvals,
       activeAdmin: (adminId
         ? INITIAL_ADMIN_PROFILES.find((p) => p.id === adminId || p.student_number === adminId) || null
@@ -269,6 +275,9 @@ export const api = {
       const darkroomReservations = getLocalData<DarkroomReservation[]>('ytufok_local_darkroom_reservations', defaultInitialState.darkroomReservations);
       const announcements = getLocalData<Announcement[]>('ytufok_local_announcements', defaultInitialState.announcements);
       const eventSuggestions = getLocalData<EventSuggestion[]>('ytufok_local_suggestions', []);
+      const localEvents = getLocalData<ClubEvent[]>('ytufok_local_club_events', INITIAL_EVENTS).filter(e => !MOCK_EVENT_IDS.has(e.id));
+      const events = localEvents.length > 0 ? localEvents : INITIAL_EVENTS;
+      const eventEvaluations = getLocalData<EventEvaluation[]>('ytufok_local_event_evaluations', INITIAL_EVALUATIONS);
 
       const adminId = getActiveSessionAdminId();
       const activeAdmin = adminId
@@ -287,7 +296,9 @@ export const api = {
         darkroomReservations,
         announcements,
         gallery: INITIAL_GALLERY,
-        eventSuggestions
+        eventSuggestions,
+        events,
+        eventEvaluations
       };
     }
 
@@ -403,6 +414,9 @@ export const api = {
       let reservations: Reservation[] = [];
       let darkroomReservations: DarkroomReservation[] = [];
       let eventSuggestions: EventSuggestion[] = [];
+      let events: ClubEvent[] = getLocalData<ClubEvent[]>('ytufok_local_club_events', INITIAL_EVENTS).filter(e => !MOCK_EVENT_IDS.has(e.id));
+      if (events.length === 0) events = INITIAL_EVENTS;
+      let eventEvaluations: EventEvaluation[] = getLocalData<EventEvaluation[]>('ytufok_local_event_evaluations', INITIAL_EVALUATIONS);
 
       if (isAdmin) {
         try {
@@ -437,6 +451,20 @@ export const api = {
             if (Array.isArray(adminBundle.eventSuggestions)) {
               eventSuggestions = adminBundle.eventSuggestions;
             }
+
+            if (Array.isArray(adminBundle.events) && adminBundle.events.length > 0) {
+              const cleaned = adminBundle.events.filter((e: ClubEvent) => e && !MOCK_EVENT_IDS.has(e.id));
+              if (cleaned.length > 0) {
+                events = cleaned;
+                setLocalData('ytufok_local_club_events', events);
+              }
+            }
+
+            if (Array.isArray(adminBundle.eventEvaluations) && adminBundle.eventEvaluations.length > 0) {
+              const cleanedEvals = adminBundle.eventEvaluations.filter((ev: EventEvaluation) => ev && !MOCK_EVAL_IDS.has(ev.id));
+              eventEvaluations = cleanedEvals;
+              setLocalData('ytufok_local_event_evaluations', eventEvaluations);
+            }
           }
         } catch (adminErr) {
           console.warn('Yönetici verileri yüklenemedi:', adminErr);
@@ -458,7 +486,9 @@ export const api = {
         darkroomReservations,
         announcements,
         gallery: INITIAL_GALLERY,
-        eventSuggestions
+        eventSuggestions,
+        events,
+        eventEvaluations
       };
     } catch (err) {
       console.error('Supabase getDashboardBundle hatası:', err);
@@ -1181,6 +1211,7 @@ export const api = {
 
     const randomSuffix = Math.random().toString(36).substring(2, 6).toUpperCase();
     const reservation_code = `YTU-${new Date().getFullYear()}-${randomSuffix}`;
+    const fee = getEquipmentRentalFee(equipment);
     const newReservation: Reservation = {
       id: crypto.randomUUID(),
       reservation_code,
@@ -1193,6 +1224,7 @@ export const api = {
       purpose: payload.purpose,
       trip_id: payload.trip_id,
       additional_notes: formattedNotes,
+      fee,
       status: 'pending',
       created_at: new Date().toISOString(),
       equipment,
@@ -2487,26 +2519,66 @@ export const api = {
   // 13. KULÜP ETKİNLİKLERİ & DEĞERLENDİRMELERİ
   // ==========================================
   async getEvents(): Promise<ClubEvent[]> {
+    // 1. Yönetici oturumu varsa güvenli admin-action üzerinden çek
+    if (getAdminToken()) {
+      try {
+        const res = await callAdminAction('get_events');
+        if (Array.isArray(res)) {
+          const cleaned = res.filter((e: ClubEvent) => e && !MOCK_EVENT_IDS.has(e.id));
+          if (cleaned.length > 0) {
+            setLocalData('ytufok_local_club_events', cleaned);
+            return cleaned;
+          }
+        }
+      } catch (err) {
+        console.warn('callAdminAction get_events error:', err);
+      }
+    }
+
+    // 2. Herkese açık güvenli Serverless API endpoint'ini dene (/api/events)
+    try {
+      const res = await fetch('/api/events');
+      if (res.ok) {
+        const json = await res.json();
+        if (json && json.success && Array.isArray(json.data) && json.data.length > 0) {
+          const cleaned = json.data.filter((e: ClubEvent) => e && !MOCK_EVENT_IDS.has(e.id));
+          if (cleaned.length > 0) {
+            setLocalData('ytufok_local_club_events', cleaned);
+            return cleaned;
+          }
+        }
+      }
+    } catch {
+      // ignore network fallback
+    }
+
+    // 3. İstemci taraflı Supabase doğrudan sorgusu
     if (isSupabaseConfigured()) {
       try {
         const { data, error } = await supabase
           .from('club_events')
           .select('*')
           .order('date', { ascending: false });
-        if (!error && Array.isArray(data)) {
-          return (data as ClubEvent[]).filter(e => !MOCK_EVENT_IDS.has(e.id));
+        if (!error && Array.isArray(data) && data.length > 0) {
+          const cleaned = (data as ClubEvent[]).filter(e => e && !MOCK_EVENT_IDS.has(e.id));
+          if (cleaned.length > 0) {
+            setLocalData('ytufok_local_club_events', cleaned);
+            return cleaned;
+          }
         }
       } catch (err) {
         console.warn('Supabase getEvents error:', err);
       }
     }
 
-    const rawList = getLocalData<ClubEvent[]>('ytufok_local_club_events', []);
-    const cleaned = rawList.filter(e => !MOCK_EVENT_IDS.has(e.id));
-    if (cleaned.length !== rawList.length) {
-      setLocalData('ytufok_local_club_events', cleaned);
+    // 4. Yerel önbellek ve başlangıç listesi fallback'i
+    const rawList = getLocalData<ClubEvent[]>('ytufok_local_club_events', INITIAL_EVENTS);
+    const cleaned = rawList.filter(e => e && !MOCK_EVENT_IDS.has(e.id));
+    const finalList = cleaned.length > 0 ? cleaned : INITIAL_EVENTS;
+    if (finalList.length !== rawList.length) {
+      setLocalData('ytufok_local_club_events', finalList);
     }
-    return cleaned;
+    return finalList;
   },
 
   async createEvent(data: Omit<ClubEvent, 'id' | 'created_at'>): Promise<ClubEvent> {
@@ -2517,9 +2589,18 @@ export const api = {
       created_at: new Date().toISOString()
     };
 
+    // Arayüzün hemen güncellenmesi için yerel listeye anında ekle
+    const list = getLocalData<ClubEvent[]>('ytufok_local_club_events', INITIAL_EVENTS);
+    list.unshift(payload);
+    setLocalData('ytufok_local_club_events', list);
+
     if (getAdminToken()) {
-      const created = await callAdminAction('create_event', payload);
-      return (created || payload) as ClubEvent;
+      try {
+        const created = await callAdminAction('create_event', payload);
+        return (created || payload) as ClubEvent;
+      } catch (adminErr) {
+        console.warn('callAdminAction create_event error:', adminErr);
+      }
     }
 
     if (isSupabaseConfigured()) {
@@ -2537,16 +2618,25 @@ export const api = {
       }
     }
 
-    const list = getLocalData<ClubEvent[]>('ytufok_local_club_events', []);
-    list.unshift(payload);
-    setLocalData('ytufok_local_club_events', list);
     return payload;
   },
 
   async updateEvent(id: string, updates: Partial<ClubEvent>): Promise<boolean> {
+    // Yerel önbelleği hemen güncelle
+    const list = getLocalData<ClubEvent[]>('ytufok_local_club_events', INITIAL_EVENTS);
+    const idx = list.findIndex(e => e.id === id);
+    if (idx !== -1) {
+      list[idx] = { ...list[idx], ...updates };
+      setLocalData('ytufok_local_club_events', list);
+    }
+
     if (getAdminToken()) {
-      await callAdminAction('update_event', { id, updates });
-      return true;
+      try {
+        await callAdminAction('update_event', { id, updates });
+        return true;
+      } catch (adminErr) {
+        console.warn('callAdminAction update_event error:', adminErr);
+      }
     }
 
     if (isSupabaseConfigured()) {
@@ -2557,19 +2647,26 @@ export const api = {
       }
     }
 
-    const list = getLocalData<ClubEvent[]>('ytufok_local_club_events', []);
-    const idx = list.findIndex(e => e.id === id);
-    if (idx !== -1) {
-      list[idx] = { ...list[idx], ...updates };
-      setLocalData('ytufok_local_club_events', list);
-    }
     return true;
   },
 
   async deleteEvent(id: string): Promise<boolean> {
+    // Yerel önbellekten hemen sil
+    const list = getLocalData<ClubEvent[]>('ytufok_local_club_events', INITIAL_EVENTS);
+    const filtered = list.filter(e => e.id !== id);
+    setLocalData('ytufok_local_club_events', filtered);
+
+    const evals = getLocalData<EventEvaluation[]>('ytufok_local_event_evaluations', []);
+    const filteredEvals = evals.filter(e => e.event_id !== id);
+    setLocalData('ytufok_local_event_evaluations', filteredEvals);
+
     if (getAdminToken()) {
-      await callAdminAction('delete_event', { id });
-      return true;
+      try {
+        await callAdminAction('delete_event', { id });
+        return true;
+      } catch (adminErr) {
+        console.warn('callAdminAction delete_event error:', adminErr);
+      }
     }
 
     if (isSupabaseConfigured()) {
@@ -2580,14 +2677,6 @@ export const api = {
         // ignore
       }
     }
-
-    const list = getLocalData<ClubEvent[]>('ytufok_local_club_events', []);
-    const filtered = list.filter(e => e.id !== id);
-    setLocalData('ytufok_local_club_events', filtered);
-
-    const evals = getLocalData<EventEvaluation[]>('ytufok_local_event_evaluations', []);
-    const filteredEvals = evals.filter(e => e.event_id !== id);
-    setLocalData('ytufok_local_event_evaluations', filteredEvals);
 
     return true;
   },

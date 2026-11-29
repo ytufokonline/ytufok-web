@@ -4,6 +4,7 @@ import { Reservation, DarkroomReservation } from '../types';
 import { api } from '../lib/api';
 import { StatusBadge } from '../components/StatusBadge';
 import { AppleReveal } from '../components/AppleReveal';
+import { getEquipmentRentalFee } from '../utils/tripUtils';
 
 interface ReservationStatusPageProps {
   onNavigate: (tab: 'home' | 'equipment' | 'reserve' | 'darkroom' | 'status' | 'admin') => void;
@@ -194,7 +195,12 @@ export const ReservationStatusPage: React.FC<ReservationStatusPageProps> = ({ on
                         <div className="p-4 rounded-xl border border-white/10 bg-black/30 space-y-1">
                           <span className="text-[10px] font-mono uppercase tracking-wider text-white/40 block">Ekipman</span>
                           <strong className="text-white block font-club text-sm">{res.equipment?.name}</strong>
-                          <span className="text-white/40 font-mono text-[11px] block">Demirbaş: {res.equipment?.serial_number}</span>
+                          <div className="flex items-center justify-between text-[11px] font-mono pt-0.5">
+                            <span className="text-white/40">Demirbaş: {res.equipment?.serial_number}</span>
+                            <span className="text-amber-300 font-bold">
+                              {getEquipmentRentalFee(res.equipment) > 0 ? `${getEquipmentRentalFee(res.equipment)} ₺ (Teslimde)` : 'Ücretsiz'}
+                            </span>
+                          </div>
                         </div>
 
                         <div className="p-4 rounded-xl border border-white/10 bg-black/30 space-y-1">

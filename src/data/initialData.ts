@@ -18,6 +18,7 @@ export const INITIAL_EQUIPMENT: Equipment[] = [
     brand: 'Canon',
     model: 'EOS 5D Mark II',
     serial_number: 'YTU-EOS-5D2',
+    rental_fee: 60,
     description: '21.1 MP Full Frame sensörü ve sinematik renkleriyle stüdyo ve dış mekan portrelerine uygun amiral gemisi gövde.',
     specs: {
       'Sensör': '35.8 x 23.9 mm Full Frame 21.1 MP CMOS',
@@ -47,6 +48,7 @@ export const INITIAL_EQUIPMENT: Equipment[] = [
     brand: 'Canon',
     model: 'EOS 6D',
     serial_number: 'YTU-EOS-6D',
+    rental_fee: 70,
     description: 'Yüksek ISO başarımı ve dahili Wi-Fi özellikli, hafif ve kompakt Full Frame gövde.',
     specs: {
       'Sensör': 'Full Frame 20.2 MP CMOS',
@@ -75,6 +77,7 @@ export const INITIAL_EQUIPMENT: Equipment[] = [
     brand: 'Canon',
     model: 'EOS 1000D',
     serial_number: 'YTU-EOS-1000D',
+    rental_fee: 30,
     description: 'Temel fotoğraf eğitimleri ve pratik sokak çekimleri için hafif ve ergonomik APS-C gövde.',
     specs: {
       'Sensör': 'APS-C 10.1 MP CMOS (1.6x Çarpan)',
@@ -102,6 +105,7 @@ export const INITIAL_EQUIPMENT: Equipment[] = [
     brand: 'Canon',
     model: 'EOS 650 35mm SLR',
     serial_number: 'YTU-EOS-650-ANALOG',
+    rental_fee: 0,
     description: 'Tüm modern EF lenslerle tam uyumlu çalışan, otomatik netlemeli klasik 35mm analog film gövdesi.',
     specs: {
       'Film Tipi': 'Standart 35mm Film (135 Negatif / Siyah Beyaz)',
@@ -127,6 +131,7 @@ export const INITIAL_EQUIPMENT: Equipment[] = [
     brand: 'Nikon',
     model: 'D5000',
     serial_number: 'YTU-NIK-D5000',
+    rental_fee: 30,
     description: 'Döner LCD ekranı ve 12.3 MP çözünürlüğüyle ergonomik Nikon DX format DSLR gövde.',
     specs: {
       'Çözünürlük': '12.3 Megapiksel DX-Format CMOS',
@@ -160,6 +165,7 @@ export const INITIAL_EQUIPMENT: Equipment[] = [
     brand: 'Canon',
     model: 'EF 50mm f/1.4 USM',
     serial_number: 'YTU-LENS-50MM',
+    rental_fee: 50,
     description: 'f/1.4 diyaframıyla loş ışıkta yüksek performans ve kremsi arka plan fluluğu sunan standart portre lensi.',
     specs: {
       'Diyafram': 'f/1.4 - f/22 (8 Diyafram Bıçağı)',
@@ -185,6 +191,7 @@ export const INITIAL_EQUIPMENT: Equipment[] = [
     brand: 'Canon',
     model: 'EF 85mm f/1.8 USM',
     serial_number: 'YTU-LENS-85MM',
+    rental_fee: 50,
     description: 'Doğal perspektif açısı ve hızlı USM motoruyla keskin sonuçlar veren profesyonel portre lensi.',
     specs: {
       'Diyafram': 'f/1.8 - f/22',
@@ -211,6 +218,7 @@ export const INITIAL_EQUIPMENT: Equipment[] = [
     brand: 'Canon',
     model: 'EF 100mm f/2.8 Macro USM',
     serial_number: 'YTU-LENS-100-MACRO',
+    rental_fee: 50,
     description: '1:1 büyütme oranlı, hem ince detay makro hem de keskin portre çekimlerine uygun f/2.8 lens.',
     specs: {
       'Büyütme Oranı': '1:1 (Gerçek Boyut / Life-Size Macro)',
@@ -238,6 +246,7 @@ export const INITIAL_EQUIPMENT: Equipment[] = [
     brand: 'Canon',
     model: 'EF 70-200mm f/4L USM',
     serial_number: 'YTU-LENS-70-200L',
+    rental_fee: 50,
     description: 'Konser, sahne ve spor çekimleri için köşeden köşeye yüksek keskinlik sunan L serisi telefoto zoom lens.',
     specs: {
       'Diyafram': 'f/4 Sabit Diyafram (Tüm odak aralığında)',
@@ -263,6 +272,7 @@ export const INITIAL_EQUIPMENT: Equipment[] = [
     brand: 'Canon',
     model: 'EF 17-40mm f/4L USM',
     serial_number: 'YTU-LENS-17-40L',
+    rental_fee: 50,
     description: 'Mimari projeler, iç mekan ve manzara çekimleri için L serisi profesyonel ultra geniş açı lens.',
     specs: {
       'Diyafram': 'f/4 Sabit Diyafram',
@@ -289,6 +299,7 @@ export const INITIAL_EQUIPMENT: Equipment[] = [
     brand: 'Canon',
     model: 'EF 24-105mm f/4L IS USM',
     serial_number: 'YTU-LENS-24-105L',
+    rental_fee: 50,
     description: 'Optik görüntü sabitleyici (IS) destekli, her türlü genel çekime uygun çok yönlü L serisi standart zoom lens.',
     specs: {
       'Diyafram': 'f/4 Sabit Diyafram',
@@ -314,6 +325,7 @@ export const INITIAL_EQUIPMENT: Equipment[] = [
     brand: 'Sigma',
     model: '10-20mm f/3.5 EX DC HSM (Canon Mount)',
     serial_number: 'YTU-LENS-SIGMA-10-20',
+    rental_fee: 50,
     description: 'Crop gövdeler için sabit f/3.5 diyaframlı, iç mekan ve etkinlik çekimlerine özel ultra geniş açı lens.',
     specs: {
       'Diyafram': 'f/3.5 Sabit Diyafram',
@@ -338,6 +350,7 @@ export const INITIAL_EQUIPMENT: Equipment[] = [
     brand: 'Nikon',
     model: 'AF-S DX NIKKOR 18-55mm f/3.5-5.6G VR',
     serial_number: 'YTU-LENS-NIK-18-55',
+    rental_fee: 50,
     description: 'VR titreşim engelleme özellikli, günlük kullanım ve genel çekimler için kompakt standart zoom lens.',
     specs: {
       'Odak Uzaklığı': '18-55 mm (35mm eşdeğeri: 27-82.5 mm)',
@@ -370,6 +383,7 @@ export const INITIAL_EQUIPMENT: Equipment[] = [
     brand: 'Canon',
     model: 'Speedlite 580EX II',
     serial_number: 'YTU-FLASH-580EXII',
+    rental_fee: 0,
     description: 'GN 58 yüksek kılavuz numarası ve dönebilir sektirme başlığıyla profesyonel E-TTL II harici tepe flaşı.',
     specs: {
       'Kılavuz Numarası': 'GN 58 (ISO 100, 105mm)',
@@ -400,6 +414,7 @@ export const INITIAL_EQUIPMENT: Equipment[] = [
     brand: 'Fujifilm',
     model: 'Clear Shot M',
     serial_number: 'YTU-ANALOG-CS-01',
+    rental_fee: 0,
     description: 'Otomatik film sarma ve dahili flaşa sahip, sokak ve seyahat çekimleri için pratik 35mm kompakt analog makine.',
     specs: {
       'Film Tipi': '35mm Standart Negatif / Siyah Beyaz Film (135)',
@@ -419,6 +434,7 @@ export const INITIAL_EQUIPMENT: Equipment[] = [
     brand: 'Fujifilm',
     model: 'Clear Shot M',
     serial_number: 'YTU-ANALOG-CS-02',
+    rental_fee: 0,
     description: 'Otomatik film sarma ve dahili flaşa sahip, sokak ve seyahat çekimleri için pratik 35mm kompakt analog makine.',
     specs: {
       'Film Tipi': '35mm Film',
@@ -438,6 +454,7 @@ export const INITIAL_EQUIPMENT: Equipment[] = [
     brand: 'Fujifilm',
     model: 'Clear Shot M',
     serial_number: 'YTU-ANALOG-CS-03',
+    rental_fee: 0,
     description: 'Otomatik film sarma ve dahili flaşa sahip, sokak ve seyahat çekimleri için pratik 35mm kompakt analog makine.',
     specs: {
       'Film Tipi': '35mm Film',
@@ -457,6 +474,7 @@ export const INITIAL_EQUIPMENT: Equipment[] = [
     brand: 'Fujifilm',
     model: 'Clear Shot M',
     serial_number: 'YTU-ANALOG-CS-04',
+    rental_fee: 0,
     description: 'Otomatik film sarma ve dahili flaşa sahip, sokak ve seyahat çekimleri için pratik 35mm kompakt analog makine.',
     specs: {
       'Film Tipi': '35mm Film',
@@ -476,6 +494,7 @@ export const INITIAL_EQUIPMENT: Equipment[] = [
     brand: 'Fujifilm',
     model: 'Clear Shot M',
     serial_number: 'YTU-ANALOG-CS-05',
+    rental_fee: 0,
     description: 'Otomatik film sarma ve dahili flaşa sahip, sokak ve seyahat çekimleri için pratik 35mm kompakt analog makine.',
     specs: {
       'Film Tipi': '35mm Film',
@@ -499,6 +518,7 @@ export const INITIAL_EQUIPMENT: Equipment[] = [
     brand: 'Tianya',
     model: '77mm Soft Diffuser',
     serial_number: 'YTU-FLTR-TIANYA-77',
+    rental_fee: 0,
     description: 'Güçlü ışıklarda sinematik yumuşak hale ve masalsı tonlar oluşturan 77mm optik efekt filtresi.',
     specs: {
       'Filtre Çapı': '77 mm (Canon 24-105mm f/4L & 17-40mm f/4L Uyumlu)',
@@ -670,9 +690,88 @@ export const INITIAL_TRIPS: Trip[] = [
 
 // ==========================================
 // KULÜP ETKİNLİKLERİ (CLUB EVENTS)
-// Yalnızca yöneticilerin girdiği etkinlikler listelenir (otomatik mock eklenmez)
+// Canlıdaki mevcut resmi etkinlikler (Yönetici portalından düzenlenebilir)
 // ==========================================
-export const INITIAL_EVENTS: ClubEvent[] = [];
+export const INITIAL_EVENTS: ClubEvent[] = [
+  {
+    id: 'event-sony-video-2026',
+    title: 'Sony Türkiye ile Temel Video Eğitimi',
+    category: 'training',
+    category_label: 'Eğitim',
+    status: 'upcoming',
+    date: '2026-11-26',
+    end_date: '2026-11-26',
+    time: '16:00 - 19:00',
+    location: 'Sanat ve Tasarım Fakültesi',
+    description: 'Sony Türkiye ekibiyle gerçekleştirdiğimiz temel fotoğraf eğitiminin ardından videonun temelinden başlayıp tüm detaylarını konuşacağız.',
+    long_description: 'Detaylı program yakında paylaşılacaktır.',
+    image_url: '/images/events/sony-video-egitimi.jpg',
+    quota: 40,
+    registered_count: 24,
+    is_featured: true,
+    organizer: 'YTÜFOK Yönetim Kurulu',
+    created_at: '2026-11-10T12:00:00Z'
+  },
+  {
+    id: 'event-ataturk-arboretumu-2026',
+    title: 'Atatürk Arboretumu Gezisi',
+    category: 'trip',
+    category_label: 'Fotoğraf Gezisi',
+    status: 'completed',
+    date: '2026-10-31',
+    end_date: '2026-10-31',
+    time: '13:00 - 18:00',
+    location: 'Atatürk Arboretumu',
+    description: 'Dönemin ikinci gezisi sonbaharın renkleriyle görsel bir şölen oluşturan Atatürk Arboretumu oldu.',
+    long_description: 'Birlikte Atatürk Arboretumuna gidip sonbaharın güzel renklerini fotoğrafladık.',
+    image_url: '/images/events/ataturk-arboretumu.jpg',
+    quota: 35,
+    registered_count: 35,
+    is_featured: false,
+    trip_id: 'trip-1793030097689',
+    organizer: 'Yavuz Selim Bahadır',
+    created_at: '2026-10-26T15:54:57Z'
+  },
+  {
+    id: 'event-buyukada-gezisi-2026',
+    title: 'Büyükada Gezisi',
+    category: 'trip',
+    category_label: 'Fotoğraf Gezisi',
+    status: 'completed',
+    date: '2026-10-24',
+    end_date: '2026-10-24',
+    time: '10:00 - 18:00',
+    location: 'Büyükada, İstanbul',
+    description: 'Gezi kapsamında yeni üyelerimize Büyükada tanıtılacak ve fotoğraf yerleri gösterilecektir.',
+    long_description: 'Dönemin ilk gezisi kapsamında yeni üyelerimizle Büyükada sokaklarında çekimler gerçekleştirdik.',
+    image_url: '/images/events/buyukada-gezisi.jpg',
+    quota: 30,
+    registered_count: 30,
+    is_featured: false,
+    trip_id: 'trip-eskisehir-2026',
+    organizer: 'Alara Tezelli',
+    created_at: '2026-10-05T12:00:00Z'
+  },
+  {
+    id: 'event-sony-fotograf-2026',
+    title: 'Sony Türkiye ile Temel Fotoğrafçılık Eğitimi',
+    category: 'training',
+    category_label: 'Eğitim',
+    status: 'completed',
+    date: '2026-10-15',
+    end_date: '2026-10-15',
+    time: '17:00 - 20:00',
+    location: 'Sanat ve Tasarım Fakültesi',
+    description: 'Sony Türkiye ekibiyle gerçekleştirdiğimiz temel fotoğraf eğitiminde fotoğrafçılığın temellerini, diyafram, enstantane ve ISO ayarlarını konuştuk.',
+    long_description: 'Kulübümüzün gövdeleri ve Sony ekipmanlarıyla temel atölye çalışması yapıldı.',
+    image_url: '/images/events/sony-fotograf-egitimi.jpg',
+    quota: 60,
+    registered_count: 58,
+    is_featured: false,
+    organizer: 'YTÜFOK Yönetim Kurulu',
+    created_at: '2026-10-01T10:00:00Z'
+  }
+];
 
 export const INITIAL_EVALUATIONS: EventEvaluation[] = [];
 

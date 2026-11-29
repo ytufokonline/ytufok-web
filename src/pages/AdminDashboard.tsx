@@ -22,7 +22,7 @@ import { StatusBadge } from '../components/StatusBadge';
 import { AdminLogin } from '../components/AdminLogin';
 import { SwitchProfileModal } from '../components/SwitchProfileModal';
 import { ChangePasswordModal } from '../components/ChangePasswordModal';
-import { checkTripBookingEligibility, formatDateTr, formatDateRangeTr, getReservationOpenDate, getLocalDateString } from '../utils/tripUtils';
+import { checkTripBookingEligibility, formatDateTr, formatDateRangeTr, getReservationOpenDate, getLocalDateString, getEquipmentRentalFee } from '../utils/tripUtils';
 
 const cleanAdminName = (name?: string | null) => name ? name.replace(/\s*\([Rr]ed\)/gi, '').trim() : '';
 
@@ -630,13 +630,19 @@ export const AdminDashboard: React.FC = () => {
       if (bundle.eventSuggestions) {
         setEventSuggestions(bundle.eventSuggestions);
       }
-      try {
-        const evals = await api.getEventEvaluations();
-        setEventEvaluations(evals);
-      } catch {}
+      if (bundle.events && Array.isArray(bundle.events) && bundle.events.length > 0) {
+        setEvents(bundle.events);
+      }
+      if (bundle.eventEvaluations && Array.isArray(bundle.eventEvaluations) && bundle.eventEvaluations.length > 0) {
+        setEventEvaluations(bundle.eventEvaluations);
+      }
       try {
         const evList = await api.getEvents();
-        setEvents(evList);
+        if (evList && evList.length > 0) setEvents(evList);
+      } catch {}
+      try {
+        const evals = await api.getEventEvaluations();
+        if (evals && evals.length > 0) setEventEvaluations(evals);
       } catch {}
     } catch (e) {
       console.error('Veri yükleme hatası:', e);
@@ -690,7 +696,9 @@ export const AdminDashboard: React.FC = () => {
   useEffect(() => {
     if (activeAdmin && activeTab === 'events') {
       api.getEvents().then((res) => {
-        setEvents(res);
+        if (Array.isArray(res) && res.length > 0) {
+          setEvents(res);
+        }
       }).catch(() => {});
     }
   }, [activeAdmin, activeTab]);
@@ -1881,7 +1889,12 @@ export const AdminDashboard: React.FC = () => {
 
                     {/* Ekipman Detayı */}
                     <div className="p-3 rounded-xl bg-white/[0.04] border border-white/10 space-y-1">
-                      <div className="text-[10px] font-mono uppercase tracking-wider text-white/40">Ekipman</div>
+                      <div className="flex items-center justify-between text-[10px] font-mono uppercase tracking-wider text-white/40">
+                        <span>Ekipman</span>
+                        <span className="text-amber-300 font-bold font-mono">
+                          {getEquipmentRentalFee(r.equipment) > 0 ? `${getEquipmentRentalFee(r.equipment)} ₺` : 'Ücretsiz'}
+                        </span>
+                      </div>
                       <strong className="text-white text-xs block leading-snug">{r.equipment?.name || 'Ekipman'}</strong>
                       <span className="text-white/50 font-mono text-[11px] block">Demirbaş: {r.equipment?.serial_number || '-'}</span>
                       {r.purpose && (
@@ -2121,7 +2134,12 @@ export const AdminDashboard: React.FC = () => {
                       </td>
                       <td className="p-3.5">
                         <strong className="text-white block text-xs">{r.equipment?.name}</strong>
-                        <span className="text-white/60 font-mono text-[10px]">{r.equipment?.serial_number}</span>
+                        <div className="flex items-center gap-2 text-[10px] font-mono">
+                          <span className="text-white/60">{r.equipment?.serial_number}</span>
+                          <span className="text-amber-300 font-bold">
+                            {getEquipmentRentalFee(r.equipment) > 0 ? `${getEquipmentRentalFee(r.equipment)} ₺` : 'Ücretsiz'}
+                          </span>
+                        </div>
                         {r.purpose && (
                           <div className="text-[10px] text-white/70 mt-0.5 line-clamp-1" title={r.purpose}>
                             {r.purpose}
@@ -2386,6 +2404,12 @@ export const AdminDashboard: React.FC = () => {
                   <div className="text-[11px] text-white/60 mt-1 flex items-center justify-between">
                     <span>Kondisyon:</span>
                     <span className="text-[#ded0d9] font-medium truncate max-w-[120px]">{item.current_condition || 'değerlendirilecek'}</span>
+                  </div>
+                  <div className="text-[11px] text-white/60 mt-0.5 flex items-center justify-between">
+                    <span>Kiralama Ücreti:</span>
+                    <strong className="text-amber-300 font-mono font-bold">
+                      {getEquipmentRentalFee(item) > 0 ? `${getEquipmentRentalFee(item)} ₺` : 'Ücretsiz'}
+                    </strong>
                   </div>
                 </div>
                 <div className="pt-2 border-t border-white/10 flex justify-between items-center text-xs">

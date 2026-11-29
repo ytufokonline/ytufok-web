@@ -5,6 +5,7 @@ import { api } from '../lib/api';
 import { StatusBadge } from '../components/StatusBadge';
 import { TabType } from '../lib/routes';
 import { AppleReveal } from '../components/AppleReveal';
+import { getEquipmentRentalFee } from '../utils/tripUtils';
 
 interface EquipmentPageProps {
   onSelectEquipmentToReserve: (equipmentId: string) => void;
@@ -241,6 +242,15 @@ export const EquipmentPage: React.FC<EquipmentPageProps> = ({ onSelectEquipmentT
                 <div className="absolute top-3 right-3">
                   <StatusBadge status={item.status} type="equipment" size="sm" />
                 </div>
+                <div className="absolute top-3 left-3">
+                  <span className={`px-2.5 py-1 rounded-lg backdrop-blur-md font-mono text-[11px] font-bold shadow-md border ${
+                    getEquipmentRentalFee(item) > 0
+                      ? 'bg-black/75 border-amber-400/40 text-amber-300'
+                      : 'bg-black/70 border-white/10 text-white/50'
+                  }`}>
+                    {getEquipmentRentalFee(item) > 0 ? `${getEquipmentRentalFee(item)} ₺` : 'Ücretsiz'}
+                  </span>
+                </div>
                 <div className="absolute bottom-3 left-3">
                   <span className="px-2 py-0.5 rounded bg-black/70 backdrop-blur-md text-[10px] font-mono text-white/80 border border-white/10">
                     {item.serial_number}
@@ -263,9 +273,14 @@ export const EquipmentPage: React.FC<EquipmentPageProps> = ({ onSelectEquipmentT
                 </div>
 
                 <div className="pt-3 border-t border-white/[0.06] flex items-center justify-between gap-3 text-xs">
-                  <span className="text-white/40 text-[11px] font-mono">
-                    Kondisyon: <strong className="text-white font-normal">{item.current_condition || 'Standart'}</strong>
-                  </span>
+                  <div className="flex flex-col gap-0.5">
+                    <span className="text-white/40 text-[11px] font-mono">
+                      Kondisyon: <strong className="text-white font-normal">{item.current_condition || 'Standart'}</strong>
+                    </span>
+                    <span className="text-[11px] font-mono text-white/50">
+                      Kiralama: <strong className={getEquipmentRentalFee(item) > 0 ? 'text-amber-300 font-semibold' : 'text-emerald-400 font-semibold'}>{getEquipmentRentalFee(item) > 0 ? `${getEquipmentRentalFee(item)} ₺` : 'Ücretsiz'}</strong>
+                    </span>
+                  </div>
 
                   <button
                     onClick={(e) => {
@@ -366,6 +381,21 @@ export const EquipmentPage: React.FC<EquipmentPageProps> = ({ onSelectEquipmentT
                   />
                 </div>
 
+                {/* Kiralama Bedeli Banner */}
+                <div className="p-4 rounded-2xl bg-amber-400/[0.08] border border-amber-400/25 flex items-center justify-between">
+                  <div>
+                    <span className="text-[10px] font-mono uppercase tracking-wider text-amber-300/80 block">Kiralama Bedeli</span>
+                    <span className="text-xs text-white/70 font-light">
+                      {getEquipmentRentalFee(selectedItemForModal) > 0
+                        ? 'Teslim alma anında Davutpaşa Kulüpler Vadisi kulüp odasında tahsil edilir.'
+                        : 'Bu ekipman için kiralama bedeli veya depozito alınmaz.'}
+                    </span>
+                  </div>
+                  <strong className="text-xl font-mono font-bold text-amber-300 shrink-0 ml-3">
+                    {getEquipmentRentalFee(selectedItemForModal) > 0 ? `${getEquipmentRentalFee(selectedItemForModal)} ₺` : 'Ücretsiz'}
+                  </strong>
+                </div>
+
                 {selectedItemForModal.category === 'camera' && (
                   selectedItemForModal.id === 'e-5d2' ? (
                     <div className="p-4 rounded-xl border border-white/15 bg-black/35 text-xs text-white/80 font-mono">
@@ -449,7 +479,7 @@ export const EquipmentPage: React.FC<EquipmentPageProps> = ({ onSelectEquipmentT
                 }`}
               >
                 {selectedItemForModal.status === 'available'
-                  ? 'Hemen Rezerve Et'
+                  ? (getEquipmentRentalFee(selectedItemForModal) > 0 ? `Hemen Rezerve Et (${getEquipmentRentalFee(selectedItemForModal)} ₺)` : 'Hemen Rezerve Et (Ücretsiz)')
                   : selectedItemForModal.status === 'reserved'
                   ? 'Rezerve Edildi'
                   : selectedItemForModal.status === 'in_use'

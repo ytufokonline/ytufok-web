@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Calendar, UserCheck, ShieldAlert, CheckCircle2, Copy, Check, FileText, MapPin, Compass, Clock, AlertTriangle, AlertCircle, UserPlus, Info, Sparkles, Lock, ChevronRight, Phone } from 'lucide-react';
 import { Equipment, Member, Reservation, Trip } from '../types';
 import { api } from '../lib/api';
-import { checkTripBookingEligibility, resolveMemberTier, formatDateTr, formatDateRangeTr, getLocalDateString, parseDate, getDaysDifference, getPreviousBusinessDay, getNextBusinessDay, getWeekdayTr } from '../utils/tripUtils';
+import { checkTripBookingEligibility, resolveMemberTier, formatDateTr, formatDateRangeTr, getLocalDateString, parseDate, getDaysDifference, getPreviousBusinessDay, getNextBusinessDay, getWeekdayTr, getEquipmentRentalFee } from '../utils/tripUtils';
 import { AppleReveal } from '../components/AppleReveal';
 
 interface ReservationPageProps {
@@ -364,6 +364,24 @@ export const ReservationPage: React.FC<ReservationPageProps> = ({ preselectedEqu
                 Kulüp Gezisi: <strong className="text-white">{submittedReservation.trip.title}</strong>
               </div>
             )}
+            {(() => {
+              const eq = equipmentList.find(e => e.id === submittedReservation.equipment_id) || submittedReservation.equipment;
+              const fee = getEquipmentRentalFee(eq);
+              return (
+                <div className="pt-2.5 border-t border-white/[0.08] text-xs space-y-1">
+                  <div className="flex justify-between items-center text-white/60">
+                    <span>Rezerve Edilen:</span>
+                    <strong className="text-white font-medium">{eq?.name || 'Ekipman'}</strong>
+                  </div>
+                  <div className="flex justify-between items-center text-white/60 pt-1 border-t border-white/[0.04]">
+                    <span>Kiralama Bedeli:</span>
+                    <strong className="text-amber-300 font-mono font-bold">
+                      {fee > 0 ? `${fee} ₺ (Teslimde Ödenir)` : 'Ücretsiz'}
+                    </strong>
+                  </div>
+                </div>
+              );
+            })()}
           </div>
 
           <div className="flex items-center justify-center gap-3 pt-2">
@@ -760,11 +778,13 @@ export const ReservationPage: React.FC<ReservationPageProps> = ({ preselectedEqu
                   className="w-full px-4 py-3 rounded-xl bg-black/35 border border-white/10 text-white text-xs font-mono cursor-pointer focus:border-white/40 transition-all"
                 >
                   {equipmentList.map((item) => {
+                    const fee = getEquipmentRentalFee(item);
                     const isAvailable = item.status === 'available';
                     const isDup = isEquipmentAlreadyRequested(item.id);
                     const isCam = item.category === 'camera' || item.category === 'analog';
                     const camBlocked = isCam && hasCameraAlreadyForTrip() && !isDup;
                     const disabled = !isAvailable || isDup || camBlocked;
+                    const feeStr = fee > 0 ? ` [${fee} ₺]` : ' [Ücretsiz]';
                     const tag = isDup
                       ? ' - [ZATEN TALEP ETTİNİZ]'
                       : camBlocked
@@ -783,39 +803,51 @@ export const ReservationPage: React.FC<ReservationPageProps> = ({ preselectedEqu
                         disabled={disabled}
                         className={disabled ? 'text-white/30 bg-[#14020a]' : 'text-white bg-[#1c020d]'}
                       >
-                        {item.name} ({item.brand}) - [{item.serial_number}]{tag}
+                        {item.name} ({item.brand}){feeStr} - [{item.serial_number}]{tag}
                       </option>
                     );
                   })}
                 </select>
               </div>
 
-              {selectedEquipment && (
-                <div className="flex items-center gap-3.5 p-3.5 rounded-2xl border border-white/10 bg-black/30">
-                  <img 
-                    src={selectedEquipment.image_url} 
-                    alt={selectedEquipment.name} 
-                    className="w-16 h-12 object-cover rounded-xl border border-white/[0.08]"
-                  />
-                  <div className="text-xs space-y-0.5 min-w-0 flex-1">
-                    <strong className="text-white block font-club truncate">{selectedEquipment.name}</strong>
-                    <div className="flex items-center gap-2 mt-0.5">
-                      <span className="text-white/40 font-mono text-[11px]">{selectedEquipment.serial_number}</span>
-                      {selectedEquipment.status !== 'available' && (
-                        <span className={`text-[10px] font-mono px-1.5 py-0.5 rounded border uppercase ${
-                          selectedEquipment.status === 'reserved'
-                            ? 'text-amber-300 border-amber-500/30 bg-amber-500/10'
-                            : selectedEquipment.status === 'in_use'
-                            ? 'text-blue-300 border-blue-500/30 bg-blue-500/10'
-                            : 'text-rose-300 border-rose-500/30 bg-rose-500/10'
+              {selectedEquipment && (() => {
+                const fee = getEquipmentRentalFee(selectedEquipment);
+                return (
+                  <div className="flex items-center gap-3.5 p-3.5 rounded-2xl border border-white/10 bg-black/30">
+                    <img 
+                      src={selectedEquipment.image_url} 
+                      alt={selectedEquipment.name} 
+                      className="w-16 h-12 object-cover rounded-xl border border-white/[0.08]"
+                    />
+                    <div className="text-xs space-y-0.5 min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <strong className="text-white block font-club truncate">{selectedEquipment.name}</strong>
+                        <span className={`px-2 py-0.5 rounded-full border font-mono text-[10px] font-bold shrink-0 ${
+                          fee > 0
+                            ? 'text-amber-300 border-amber-400/30 bg-amber-400/10'
+                            : 'text-emerald-400 border-emerald-400/30 bg-emerald-400/10'
                         }`}>
-                          {selectedEquipment.status === 'reserved' ? 'Rezerveli' : selectedEquipment.status === 'in_use' ? 'Kullanımda' : 'Bakımda'}
+                          {fee > 0 ? `${fee} ₺` : 'Ücretsiz'}
                         </span>
-                      )}
+                      </div>
+                      <div className="flex items-center gap-2 mt-0.5">
+                        <span className="text-white/40 font-mono text-[11px]">{selectedEquipment.serial_number}</span>
+                        {selectedEquipment.status !== 'available' && (
+                          <span className={`text-[10px] font-mono px-1.5 py-0.5 rounded border uppercase ${
+                            selectedEquipment.status === 'reserved'
+                              ? 'text-amber-300 border-amber-500/30 bg-amber-500/10'
+                              : selectedEquipment.status === 'in_use'
+                              ? 'text-blue-300 border-blue-500/30 bg-blue-500/10'
+                              : 'text-rose-300 border-rose-500/30 bg-rose-500/10'
+                          }`}>
+                            {selectedEquipment.status === 'reserved' ? 'Rezerveli' : selectedEquipment.status === 'in_use' ? 'Kullanımda' : 'Bakımda'}
+                          </span>
+                        )}
+                      </div>
                     </div>
                   </div>
-                </div>
-              )}
+                );
+              })()}
 
               {/* Status Warning if not available */}
               {selectedEquipment && selectedEquipment.status !== 'available' && (
@@ -899,6 +931,24 @@ export const ReservationPage: React.FC<ReservationPageProps> = ({ preselectedEqu
                     <strong className="text-white font-mono text-xs">{phoneNumber}</strong>
                   </div>
                 )}
+                {selectedEquipment && (() => {
+                  const fee = getEquipmentRentalFee(selectedEquipment);
+                  return (
+                    <div className="flex justify-between items-start text-white/70 pt-2 border-t border-white/[0.06]">
+                      <span className="text-white/50">Kiralama Bedeli:</span>
+                      <div className="text-right">
+                        <strong className={`font-mono text-sm block ${fee > 0 ? 'text-amber-300 font-bold' : 'text-emerald-400 font-medium'}`}>
+                          {fee > 0 ? `${fee} ₺` : 'Ücretsiz'}
+                        </strong>
+                        {fee > 0 && (
+                          <span className="text-[10px] text-white/40 font-mono block mt-0.5">
+                            Teslimde Davutpaşa'da ödenir
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })()}
               </div>
 
               {/* Submit CTA */}

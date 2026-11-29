@@ -3,7 +3,7 @@ import { Camera, Calendar, ArrowRight, MapPin, Droplets, Compass, History, Spark
 import { Announcement, Equipment, Trip } from '../types';
 import { api } from '../lib/api';
 import { StatusBadge } from '../components/StatusBadge';
-import { formatDateRangeTr } from '../utils/tripUtils';
+import { formatDateRangeTr, getEquipmentRentalFee } from '../utils/tripUtils';
 import { AppleReveal } from '../components/AppleReveal';
 import { EventSuggestionModal } from '../components/EventSuggestionModal';
 import { TabType } from '../lib/routes';
@@ -336,6 +336,15 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate, onSelectEquipmen
                     alt={item.name}
                     className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                   />
+                  <div className="absolute top-3 left-3">
+                    <span className={`px-2 py-0.5 rounded-lg backdrop-blur-md font-mono text-[10px] font-bold border shadow-sm ${
+                      getEquipmentRentalFee(item) > 0
+                        ? 'bg-black/75 border-amber-400/40 text-amber-300'
+                        : 'bg-black/70 border-white/10 text-white/50'
+                    }`}>
+                      {getEquipmentRentalFee(item) > 0 ? `${getEquipmentRentalFee(item)} ₺` : 'Ücretsiz'}
+                    </span>
+                  </div>
                   <div className="absolute top-3 right-3">
                     <StatusBadge status={item.status} type="equipment" size="sm" />
                   </div>

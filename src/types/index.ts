@@ -45,6 +45,7 @@ export interface Equipment {
   image_url: string;
   status: EquipmentStatus;
   current_condition?: string;
+  rental_fee?: number; // Kiralama bedeli (TL)
   created_at?: string;
 }
 
@@ -96,6 +97,7 @@ export interface Reservation {
   purpose: string;
   trip_id?: string | null;     // Bağlı olduğu kulüp gezisi (varsa)
   additional_notes?: string | null;
+  fee?: number;                // Kiralama bedeli (TL)
   status: ReservationStatus;
   approved_by?: string | null;
   approved_at?: string | null;

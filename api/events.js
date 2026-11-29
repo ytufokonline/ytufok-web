@@ -101,6 +101,8 @@ const DEFAULT_REAL_EVENTS = [
 
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+  res.setHeader('CDN-Cache-Control', 'no-store');
+  res.setHeader('Vercel-CDN-Cache-Control', 'no-store');
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, x-admin-token');
@@ -119,12 +121,26 @@ export default async function handler(req, res) {
         .select('*')
         .order('date', { ascending: false });
 
-      if (error || !data || data.length === 0) {
-        return res.status(200).json({ success: true, data: DEFAULT_REAL_EVENTS });
-      }
+      const dbEvents = (data || []).filter((e) => e && !MOCK_EVENT_IDS.has(e.id));
+      const dbMap = new Map(dbEvents.map(e => [e.id, e]));
 
-      const cleaned = data.filter((e) => e && !MOCK_EVENT_IDS.has(e.id));
-      return res.status(200).json({ success: true, data: cleaned.length > 0 ? cleaned : DEFAULT_REAL_EVENTS });
+      // 1. Default etkinliklerin DB'deki en güncel hali (yeni görsel, başlık vs.) geçerlidir:
+      const mergedEvents = DEFAULT_REAL_EVENTS.map(defaultEvent => {
+        const dbEvent = dbMap.get(defaultEvent.id);
+        if (dbEvent) {
+          return { ...defaultEvent, ...dbEvent };
+        }
+        return defaultEvent;
+      });
+
+      // 2. Yöneticinin eklediği yeni etkinlikler varsa onları da ekle:
+      dbEvents.forEach(dbEvent => {
+        if (!mergedEvents.some(m => m.id === dbEvent.id)) {
+          mergedEvents.unshift(dbEvent);
+        }
+      });
+
+      return res.status(200).json({ success: true, data: mergedEvents });
     } catch {
       return res.status(200).json({ success: true, data: DEFAULT_REAL_EVENTS });
     }

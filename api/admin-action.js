@@ -146,8 +146,20 @@ export default async function handler(req, res) {
         supabase.from('event_evaluations').select('*').order('created_at', { ascending: false })
       ]);
 
-      const rawEvents = (eventRes.data || []).filter((e) => e && !MOCK_EVENT_IDS.has(e.id));
-      const cleanEvents = rawEvents.length > 0 ? rawEvents : DEFAULT_REAL_EVENTS;
+      const dbEvents = (eventRes.data || []).filter((e) => e && !MOCK_EVENT_IDS.has(e.id));
+      const dbMap = new Map(dbEvents.map(e => [e.id, e]));
+      const cleanEvents = DEFAULT_REAL_EVENTS.map(defaultEvent => {
+        const dbEvent = dbMap.get(defaultEvent.id);
+        if (dbEvent) {
+          return { ...defaultEvent, ...dbEvent };
+        }
+        return defaultEvent;
+      });
+      dbEvents.forEach(dbEvent => {
+        if (!cleanEvents.some(m => m.id === dbEvent.id)) {
+          cleanEvents.unshift(dbEvent);
+        }
+      });
 
       return res.status(200).json({
         success: true,
@@ -526,11 +538,22 @@ export default async function handler(req, res) {
           .select('*')
           .order('date', { ascending: false });
 
-        if (error || !data || data.length === 0) {
-          return res.status(200).json({ success: true, data: DEFAULT_REAL_EVENTS });
-        }
-        const cleaned = data.filter((e) => e && !MOCK_EVENT_IDS.has(e.id));
-        return res.status(200).json({ success: true, data: cleaned.length > 0 ? cleaned : DEFAULT_REAL_EVENTS });
+        const dbEvents = (data || []).filter((e) => e && !MOCK_EVENT_IDS.has(e.id));
+        const dbMap = new Map(dbEvents.map(e => [e.id, e]));
+        const mergedEvents = DEFAULT_REAL_EVENTS.map(defaultEvent => {
+          const dbEvent = dbMap.get(defaultEvent.id);
+          if (dbEvent) {
+            return { ...defaultEvent, ...dbEvent };
+          }
+          return defaultEvent;
+        });
+        dbEvents.forEach(dbEvent => {
+          if (!mergedEvents.some(m => m.id === dbEvent.id)) {
+            mergedEvents.unshift(dbEvent);
+          }
+        });
+
+        return res.status(200).json({ success: true, data: mergedEvents });
       } catch (err) {
         return res.status(200).json({ success: true, data: DEFAULT_REAL_EVENTS });
       }
@@ -564,22 +587,26 @@ export default async function handler(req, res) {
     if (action === 'update_event') {
       try {
         const { id, updates } = payload || {};
+        let baseRecord = {};
         const evIdx = DEFAULT_REAL_EVENTS.findIndex(e => e.id === id);
         if (evIdx !== -1) {
           DEFAULT_REAL_EVENTS[evIdx] = { ...DEFAULT_REAL_EVENTS[evIdx], ...updates };
+          baseRecord = DEFAULT_REAL_EVENTS[evIdx];
         }
+
+        const fullRecord = { ...baseRecord, id, ...updates };
 
         const { data, error } = await supabase
           .from('club_events')
-          .upsert([{ id, ...updates }])
+          .upsert([fullRecord])
           .select()
           .single();
 
         if (error) {
           console.warn('Supabase update_event warning:', error?.message);
-          return res.status(200).json({ success: true, data: { id, ...updates } });
+          return res.status(200).json({ success: true, data: fullRecord });
         }
-        return res.status(200).json({ success: true, data: data || { id, ...updates } });
+        return res.status(200).json({ success: true, data: data || fullRecord });
       } catch (err) {
         return res.status(200).json({ success: true, data: payload });
       }

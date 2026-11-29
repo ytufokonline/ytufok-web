@@ -455,16 +455,7 @@ export const api = {
             if (Array.isArray(adminBundle.events) && adminBundle.events.length > 0) {
               const cleaned = adminBundle.events.filter((e: ClubEvent) => e && !MOCK_EVENT_IDS.has(e.id));
               if (cleaned.length > 0) {
-                const localList = getLocalData<ClubEvent[]>('ytufok_local_club_events', []);
-                const localMap = new Map(localList.map(e => [e.id, e]));
-                const merged = cleaned.map((remoteEvent: ClubEvent) => {
-                  const local = localMap.get(remoteEvent.id);
-                  if (local && local.image_url) {
-                    return { ...remoteEvent, ...local };
-                  }
-                  return remoteEvent;
-                });
-                events = merged;
+                events = cleaned;
                 setLocalData('ytufok_local_club_events', events);
               }
             }
@@ -2530,7 +2521,6 @@ export const api = {
   async getEvents(): Promise<ClubEvent[]> {
     const rawLocal = getLocalData<ClubEvent[]>('ytufok_local_club_events', INITIAL_EVENTS);
     const cleanLocal = rawLocal.filter(e => e && !MOCK_EVENT_IDS.has(e.id));
-    const localMap = new Map(cleanLocal.map(e => [e.id, e]));
 
     // 1. Yönetici oturumu varsa güvenli admin-action üzerinden çek
     if (getAdminToken()) {
@@ -2539,15 +2529,8 @@ export const api = {
         if (Array.isArray(res) && res.length > 0) {
           const cleaned = res.filter((e: ClubEvent) => e && !MOCK_EVENT_IDS.has(e.id));
           if (cleaned.length > 0) {
-            const merged = cleaned.map((remoteEvent: ClubEvent) => {
-              const local = localMap.get(remoteEvent.id);
-              if (local && local.image_url) {
-                return { ...remoteEvent, ...local };
-              }
-              return remoteEvent;
-            });
-            setLocalData('ytufok_local_club_events', merged);
-            return merged;
+            setLocalData('ytufok_local_club_events', cleaned);
+            return cleaned;
           }
         }
       } catch (err) {
@@ -2557,21 +2540,14 @@ export const api = {
 
     // 2. Herkese açık güvenli Serverless API endpoint'ini dene (/api/events)
     try {
-      const res = await fetch('/api/events');
+      const res = await fetch(`/api/events?t=${Date.now()}`, { cache: 'no-store' });
       if (res.ok) {
         const json = await res.json();
         if (json && json.success && Array.isArray(json.data) && json.data.length > 0) {
           const cleaned = json.data.filter((e: ClubEvent) => e && !MOCK_EVENT_IDS.has(e.id));
           if (cleaned.length > 0) {
-            const merged = cleaned.map((remoteEvent: ClubEvent) => {
-              const local = localMap.get(remoteEvent.id);
-              if (local && local.image_url) {
-                return { ...remoteEvent, ...local };
-              }
-              return remoteEvent;
-            });
-            setLocalData('ytufok_local_club_events', merged);
-            return merged;
+            setLocalData('ytufok_local_club_events', cleaned);
+            return cleaned;
           }
         }
       }
@@ -2579,7 +2555,7 @@ export const api = {
       // ignore network fallback
     }
 
-    // 3. İstemci taraflı Supabase doğrudan sorgusu
+    // 3. İstemci taraflı Supabase doğrudan sorgusu (fallback)
     if (isSupabaseConfigured()) {
       try {
         const { data, error } = await supabase
@@ -2589,12 +2565,15 @@ export const api = {
         if (!error && Array.isArray(data) && data.length > 0) {
           const cleaned = (data as ClubEvent[]).filter(e => e && !MOCK_EVENT_IDS.has(e.id));
           if (cleaned.length > 0) {
-            const merged = cleaned.map((remoteEvent: ClubEvent) => {
-              const local = localMap.get(remoteEvent.id);
-              if (local && local.image_url) {
-                return { ...remoteEvent, ...local };
+            const dbMap = new Map(cleaned.map(e => [e.id, e]));
+            const merged = INITIAL_EVENTS.map(def => {
+              const remote = dbMap.get(def.id);
+              return remote ? { ...def, ...remote } : def;
+            });
+            cleaned.forEach(dbEv => {
+              if (!merged.some(m => m.id === dbEv.id)) {
+                merged.unshift(dbEv);
               }
-              return remoteEvent;
             });
             setLocalData('ytufok_local_club_events', merged);
             return merged;

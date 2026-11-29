@@ -538,9 +538,16 @@ export default async function handler(req, res) {
 
     if (action === 'create_event') {
       try {
+        const existingIdx = DEFAULT_REAL_EVENTS.findIndex(e => e.id === payload.id);
+        if (existingIdx !== -1) {
+          DEFAULT_REAL_EVENTS[existingIdx] = { ...DEFAULT_REAL_EVENTS[existingIdx], ...payload };
+        } else {
+          DEFAULT_REAL_EVENTS.unshift(payload);
+        }
+
         const { data, error } = await supabase
           .from('club_events')
-          .insert([payload])
+          .upsert([payload])
           .select()
           .single();
 
@@ -548,7 +555,7 @@ export default async function handler(req, res) {
           console.warn('Supabase create_event warning:', error?.message);
           return res.status(200).json({ success: true, data: payload });
         }
-        return res.status(200).json({ success: true, data });
+        return res.status(200).json({ success: true, data: data || payload });
       } catch (err) {
         return res.status(200).json({ success: true, data: payload });
       }
@@ -557,10 +564,14 @@ export default async function handler(req, res) {
     if (action === 'update_event') {
       try {
         const { id, updates } = payload || {};
+        const evIdx = DEFAULT_REAL_EVENTS.findIndex(e => e.id === id);
+        if (evIdx !== -1) {
+          DEFAULT_REAL_EVENTS[evIdx] = { ...DEFAULT_REAL_EVENTS[evIdx], ...updates };
+        }
+
         const { data, error } = await supabase
           .from('club_events')
-          .update(updates)
-          .eq('id', id)
+          .upsert([{ id, ...updates }])
           .select()
           .single();
 
@@ -568,7 +579,7 @@ export default async function handler(req, res) {
           console.warn('Supabase update_event warning:', error?.message);
           return res.status(200).json({ success: true, data: { id, ...updates } });
         }
-        return res.status(200).json({ success: true, data });
+        return res.status(200).json({ success: true, data: data || { id, ...updates } });
       } catch (err) {
         return res.status(200).json({ success: true, data: payload });
       }
@@ -577,6 +588,11 @@ export default async function handler(req, res) {
     if (action === 'delete_event') {
       try {
         const { id } = payload || {};
+        const delIdx = DEFAULT_REAL_EVENTS.findIndex(e => e.id === id);
+        if (delIdx !== -1) {
+          DEFAULT_REAL_EVENTS.splice(delIdx, 1);
+        }
+
         const { error } = await supabase
           .from('club_events')
           .delete()

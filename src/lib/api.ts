@@ -455,7 +455,16 @@ export const api = {
             if (Array.isArray(adminBundle.events) && adminBundle.events.length > 0) {
               const cleaned = adminBundle.events.filter((e: ClubEvent) => e && !MOCK_EVENT_IDS.has(e.id));
               if (cleaned.length > 0) {
-                events = cleaned;
+                const localList = getLocalData<ClubEvent[]>('ytufok_local_club_events', []);
+                const localMap = new Map(localList.map(e => [e.id, e]));
+                const merged = cleaned.map((remoteEvent: ClubEvent) => {
+                  const local = localMap.get(remoteEvent.id);
+                  if (local && local.image_url) {
+                    return { ...remoteEvent, ...local };
+                  }
+                  return remoteEvent;
+                });
+                events = merged;
                 setLocalData('ytufok_local_club_events', events);
               }
             }
@@ -2519,15 +2528,26 @@ export const api = {
   // 13. KULÜP ETKİNLİKLERİ & DEĞERLENDİRMELERİ
   // ==========================================
   async getEvents(): Promise<ClubEvent[]> {
+    const rawLocal = getLocalData<ClubEvent[]>('ytufok_local_club_events', INITIAL_EVENTS);
+    const cleanLocal = rawLocal.filter(e => e && !MOCK_EVENT_IDS.has(e.id));
+    const localMap = new Map(cleanLocal.map(e => [e.id, e]));
+
     // 1. Yönetici oturumu varsa güvenli admin-action üzerinden çek
     if (getAdminToken()) {
       try {
         const res = await callAdminAction('get_events');
-        if (Array.isArray(res)) {
+        if (Array.isArray(res) && res.length > 0) {
           const cleaned = res.filter((e: ClubEvent) => e && !MOCK_EVENT_IDS.has(e.id));
           if (cleaned.length > 0) {
-            setLocalData('ytufok_local_club_events', cleaned);
-            return cleaned;
+            const merged = cleaned.map((remoteEvent: ClubEvent) => {
+              const local = localMap.get(remoteEvent.id);
+              if (local && local.image_url) {
+                return { ...remoteEvent, ...local };
+              }
+              return remoteEvent;
+            });
+            setLocalData('ytufok_local_club_events', merged);
+            return merged;
           }
         }
       } catch (err) {
@@ -2543,8 +2563,15 @@ export const api = {
         if (json && json.success && Array.isArray(json.data) && json.data.length > 0) {
           const cleaned = json.data.filter((e: ClubEvent) => e && !MOCK_EVENT_IDS.has(e.id));
           if (cleaned.length > 0) {
-            setLocalData('ytufok_local_club_events', cleaned);
-            return cleaned;
+            const merged = cleaned.map((remoteEvent: ClubEvent) => {
+              const local = localMap.get(remoteEvent.id);
+              if (local && local.image_url) {
+                return { ...remoteEvent, ...local };
+              }
+              return remoteEvent;
+            });
+            setLocalData('ytufok_local_club_events', merged);
+            return merged;
           }
         }
       }
@@ -2562,8 +2589,15 @@ export const api = {
         if (!error && Array.isArray(data) && data.length > 0) {
           const cleaned = (data as ClubEvent[]).filter(e => e && !MOCK_EVENT_IDS.has(e.id));
           if (cleaned.length > 0) {
-            setLocalData('ytufok_local_club_events', cleaned);
-            return cleaned;
+            const merged = cleaned.map((remoteEvent: ClubEvent) => {
+              const local = localMap.get(remoteEvent.id);
+              if (local && local.image_url) {
+                return { ...remoteEvent, ...local };
+              }
+              return remoteEvent;
+            });
+            setLocalData('ytufok_local_club_events', merged);
+            return merged;
           }
         }
       } catch (err) {
@@ -2572,12 +2606,7 @@ export const api = {
     }
 
     // 4. Yerel önbellek ve başlangıç listesi fallback'i
-    const rawList = getLocalData<ClubEvent[]>('ytufok_local_club_events', INITIAL_EVENTS);
-    const cleaned = rawList.filter(e => e && !MOCK_EVENT_IDS.has(e.id));
-    const finalList = cleaned.length > 0 ? cleaned : INITIAL_EVENTS;
-    if (finalList.length !== rawList.length) {
-      setLocalData('ytufok_local_club_events', finalList);
-    }
+    const finalList = cleanLocal.length > 0 ? cleanLocal : INITIAL_EVENTS;
     return finalList;
   },
 

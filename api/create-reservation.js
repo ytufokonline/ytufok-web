@@ -14,6 +14,7 @@ function calculateEquipmentFee(name, category, id) {
   if (i === 'e-5d2' || n.includes('5d mark 2') || n.includes('5d mark ii') || n.includes('5d2') || n.includes('5d')) return 60;
   if (i === 'e-1000d' || n.includes('1000d')) return 30;
   if (i === 'e-nikon' || (n.includes('nikon') && (c === 'camera' || n.includes('gövde') || n.includes('d5000')))) return 30;
+  if (i === 'e-650' || n.includes('650') || n.includes('eos 650')) return 30;
   if (c === 'lens' || n.includes('lens') || n.includes('objektif') || n.includes('macro') || n.includes('telefoto') || n.includes('18-55') || n.includes('50mm') || n.includes('85mm') || n.includes('70-200') || n.includes('17-40') || n.includes('24-105') || n.includes('10-20')) return 50;
   return 0;
 }

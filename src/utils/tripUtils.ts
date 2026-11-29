@@ -237,8 +237,9 @@ export function getPreviousBusinessDay(dateStr: string): string {
  * - Canon EOS 5D Mark II: 60 ₺
  * - Canon EOS 1000D: 30 ₺
  * - Nikon D5000: 30 ₺
+ * - Canon EOS 650 (Analog): 30 ₺
  * - Tüm Lensler (Objektifler): 50 ₺
- * - Diğer (Analog gövde / Flaş / Filtre): 0 ₺ (Ücretsiz)
+ * - Diğer (Kompakt Analog / Flaş / Filtre): 0 ₺ (Ücretsiz)
  */
 export function getEquipmentRentalFee(item?: {
   id?: string;
@@ -255,11 +256,12 @@ export function getEquipmentRentalFee(item?: {
   const name = (item.name || item.model || '').toLowerCase();
   const cat = (item.category || '').toLowerCase();
 
-  // Gövdeler (DSLR)
+  // Gövdeler (DSLR & Analog SLR)
   if (id === 'e-6d' || name.includes('6d')) return 70;
   if (id === 'e-5d2' || name.includes('5d mark 2') || name.includes('5d mark ii') || name.includes('5d2')) return 60;
   if (id === 'e-1000d' || name.includes('1000d')) return 30;
   if (id === 'e-nikon' || (name.includes('nikon') && (cat === 'camera' || name.includes('gövde') || name.includes('d5000')))) return 30;
+  if (id === 'e-650' || name.includes('650') || name.includes('eos 650')) return 30;
 
   // Tüm Lensler
   if (cat === 'lens' || name.includes('lens') || name.includes('objektif') || name.includes('macro') || name.includes('telefoto') || name.includes('18-55') || name.includes('50mm') || name.includes('85mm') || name.includes('70-200') || name.includes('17-40') || name.includes('24-105') || name.includes('10-20')) {

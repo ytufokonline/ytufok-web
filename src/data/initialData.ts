@@ -105,8 +105,8 @@ export const INITIAL_EQUIPMENT: Equipment[] = [
     brand: 'Canon',
     model: 'EOS 650 35mm SLR',
     serial_number: 'YTU-EOS-650-ANALOG',
-    rental_fee: 0,
-    description: 'Tüm modern EF lenslerle tam uyumlu çalışan, otomatik netlemeli klasik 35mm analog film gövdesi.',
+    rental_fee: 30,
+    description: 'Tüm modern EF lenslerle tam uyumlu çalışan, otomatik netlemeli klasik 35mm analog film gövdesi. (Analog Makine)',
     specs: {
       'Film Tipi': 'Standart 35mm Film (135 Negatif / Siyah Beyaz)',
       'Bayonet': 'Canon EF Mount (Elektronik Diyafram & AF)',

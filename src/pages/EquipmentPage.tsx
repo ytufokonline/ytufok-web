@@ -242,7 +242,7 @@ export const EquipmentPage: React.FC<EquipmentPageProps> = ({ onSelectEquipmentT
                 <div className="absolute top-3 right-3">
                   <StatusBadge status={item.status} type="equipment" size="sm" />
                 </div>
-                <div className="absolute top-3 left-3">
+                <div className="absolute top-3 left-3 flex items-center gap-1.5">
                   <span className={`px-2.5 py-1 rounded-lg backdrop-blur-md font-mono text-[11px] font-bold shadow-md border ${
                     getEquipmentRentalFee(item) > 0
                       ? 'bg-black/75 border-amber-400/40 text-amber-300'
@@ -250,6 +250,11 @@ export const EquipmentPage: React.FC<EquipmentPageProps> = ({ onSelectEquipmentT
                   }`}>
                     {getEquipmentRentalFee(item) > 0 ? `${getEquipmentRentalFee(item)} ₺` : 'Ücretsiz'}
                   </span>
+                  {(item.id === 'e-650' || item.category === 'analog') && (
+                    <span className="px-2 py-1 rounded-lg backdrop-blur-md font-mono text-[10px] font-bold shadow-md border bg-black/75 border-amber-500/40 text-amber-300 uppercase tracking-wider">
+                      Analog
+                    </span>
+                  )}
                 </div>
                 <div className="absolute bottom-3 left-3">
                   <span className="px-2 py-0.5 rounded bg-black/70 backdrop-blur-md text-[10px] font-mono text-white/80 border border-white/10">
@@ -395,6 +400,15 @@ export const EquipmentPage: React.FC<EquipmentPageProps> = ({ onSelectEquipmentT
                     {getEquipmentRentalFee(selectedItemForModal) > 0 ? `${getEquipmentRentalFee(selectedItemForModal)} ₺` : 'Ücretsiz'}
                   </strong>
                 </div>
+
+                {(selectedItemForModal.id === 'e-650' || selectedItemForModal.category === 'analog') && (
+                  <div className="p-4 rounded-xl border border-amber-500/30 bg-amber-500/[0.08] text-xs text-amber-200 font-mono space-y-1">
+                    <strong className="text-amber-300 block text-xs">⚠️ 35mm Analog Film SLR Gövdesi:</strong>
+                    <p className="text-white/80 font-sans leading-relaxed">
+                      Bu makine <strong>analog (film ile çalışan)</strong> bir gövdedir, hafıza kartı veya dijital sensörü yoktur. Kulübün tüm Canon EF bayonet lensleriyle otomatik netlemeli olarak uyumlu çalışır. Çekim için kendi 35mm filminizi temin etmeniz gerekmektedir.
+                    </p>
+                  </div>
+                )}
 
                 {selectedItemForModal.category === 'camera' && (
                   selectedItemForModal.id === 'e-5d2' ? (

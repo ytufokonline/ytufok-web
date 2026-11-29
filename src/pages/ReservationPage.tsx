@@ -782,9 +782,11 @@ export const ReservationPage: React.FC<ReservationPageProps> = ({ preselectedEqu
                     const isAvailable = item.status === 'available';
                     const isDup = isEquipmentAlreadyRequested(item.id);
                     const isCam = item.category === 'camera' || item.category === 'analog';
+                    const isAnalog = item.id === 'e-650' || item.category === 'analog';
                     const camBlocked = isCam && hasCameraAlreadyForTrip() && !isDup;
                     const disabled = !isAvailable || isDup || camBlocked;
                     const feeStr = fee > 0 ? ` [${fee} ₺]` : ' [Ücretsiz]';
+                    const analogTag = isAnalog ? ' [ANALOG]' : '';
                     const tag = isDup
                       ? ' - [ZATEN TALEP ETTİNİZ]'
                       : camBlocked
@@ -803,7 +805,7 @@ export const ReservationPage: React.FC<ReservationPageProps> = ({ preselectedEqu
                         disabled={disabled}
                         className={disabled ? 'text-white/30 bg-[#14020a]' : 'text-white bg-[#1c020d]'}
                       >
-                        {item.name} ({item.brand}){feeStr} - [{item.serial_number}]{tag}
+                        {item.name} ({item.brand}){analogTag}{feeStr} - [{item.serial_number}]{tag}
                       </option>
                     );
                   })}
@@ -812,39 +814,55 @@ export const ReservationPage: React.FC<ReservationPageProps> = ({ preselectedEqu
 
               {selectedEquipment && (() => {
                 const fee = getEquipmentRentalFee(selectedEquipment);
+                const isAnalog = selectedEquipment.id === 'e-650' || selectedEquipment.category === 'analog';
                 return (
-                  <div className="flex items-center gap-3.5 p-3.5 rounded-2xl border border-white/10 bg-black/30">
-                    <img 
-                      src={selectedEquipment.image_url} 
-                      alt={selectedEquipment.name} 
-                      className="w-16 h-12 object-cover rounded-xl border border-white/[0.08]"
-                    />
-                    <div className="text-xs space-y-0.5 min-w-0 flex-1">
-                      <div className="flex items-center justify-between gap-2">
-                        <strong className="text-white block font-club truncate">{selectedEquipment.name}</strong>
-                        <span className={`px-2 py-0.5 rounded-full border font-mono text-[10px] font-bold shrink-0 ${
-                          fee > 0
-                            ? 'text-amber-300 border-amber-400/30 bg-amber-400/10'
-                            : 'text-emerald-400 border-emerald-400/30 bg-emerald-400/10'
-                        }`}>
-                          {fee > 0 ? `${fee} ₺` : 'Ücretsiz'}
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-2 mt-0.5">
-                        <span className="text-white/40 font-mono text-[11px]">{selectedEquipment.serial_number}</span>
-                        {selectedEquipment.status !== 'available' && (
-                          <span className={`text-[10px] font-mono px-1.5 py-0.5 rounded border uppercase ${
-                            selectedEquipment.status === 'reserved'
-                              ? 'text-amber-300 border-amber-500/30 bg-amber-500/10'
-                              : selectedEquipment.status === 'in_use'
-                              ? 'text-blue-300 border-blue-500/30 bg-blue-500/10'
-                              : 'text-rose-300 border-rose-500/30 bg-rose-500/10'
-                          }`}>
-                            {selectedEquipment.status === 'reserved' ? 'Rezerveli' : selectedEquipment.status === 'in_use' ? 'Kullanımda' : 'Bakımda'}
-                          </span>
-                        )}
+                  <div className="space-y-2">
+                    <div className="flex items-center gap-3.5 p-3.5 rounded-2xl border border-white/10 bg-black/30">
+                      <img 
+                        src={selectedEquipment.image_url} 
+                        alt={selectedEquipment.name} 
+                        className="w-16 h-12 object-cover rounded-xl border border-white/[0.08]"
+                      />
+                      <div className="text-xs space-y-0.5 min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <strong className="text-white block font-club truncate">{selectedEquipment.name}</strong>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            {isAnalog && (
+                              <span className="px-2 py-0.5 rounded-full border border-amber-500/40 bg-amber-500/10 text-amber-300 font-mono text-[10px] font-bold">
+                                Analog
+                              </span>
+                            )}
+                            <span className={`px-2 py-0.5 rounded-full border font-mono text-[10px] font-bold ${
+                              fee > 0
+                                ? 'text-amber-300 border-amber-400/30 bg-amber-400/10'
+                                : 'text-emerald-400 border-emerald-400/30 bg-emerald-400/10'
+                            }`}>
+                              {fee > 0 ? `${fee} ₺` : 'Ücretsiz'}
+                            </span>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2 mt-0.5">
+                          <span className="text-white/40 font-mono text-[11px]">{selectedEquipment.serial_number}</span>
+                          {selectedEquipment.status !== 'available' && (
+                            <span className={`text-[10px] font-mono px-1.5 py-0.5 rounded border uppercase ${
+                              selectedEquipment.status === 'reserved'
+                                ? 'text-amber-300 border-amber-500/30 bg-amber-500/10'
+                                : selectedEquipment.status === 'in_use'
+                                ? 'text-blue-300 border-blue-500/30 bg-blue-500/10'
+                                : 'text-rose-300 border-rose-500/30 bg-rose-500/10'
+                            }`}>
+                              {selectedEquipment.status === 'reserved' ? 'Rezerveli' : selectedEquipment.status === 'in_use' ? 'Kullanımda' : 'Bakımda'}
+                            </span>
+                          )}
+                        </div>
                       </div>
                     </div>
+                    {isAnalog && (
+                      <div className="p-3 rounded-xl border border-amber-500/30 bg-amber-500/[0.08] text-xs text-amber-200/90 font-mono">
+                        <strong className="text-amber-300 block mb-0.5">⚠️ 35mm Analog Film Gövdesi:</strong>
+                        Bu makine dijital değildir; 35mm film ile çalışır. Çekim için kendi 35mm filminizi temin etmeniz gerekmektedir.
+                      </div>
+                    )}
                   </div>
                 );
               })()}
@@ -933,12 +951,16 @@ export const ReservationPage: React.FC<ReservationPageProps> = ({ preselectedEqu
                 )}
                 {selectedEquipment && (() => {
                   const fee = getEquipmentRentalFee(selectedEquipment);
+                  const isAnalog = selectedEquipment.id === 'e-650' || selectedEquipment.category === 'analog';
                   return (
                     <div className="flex justify-between items-start text-white/70 pt-2 border-t border-white/[0.06]">
                       <span className="text-white/50">Kiralama Bedeli:</span>
                       <div className="text-right">
                         <strong className={`font-mono text-sm block ${fee > 0 ? 'text-amber-300 font-bold' : 'text-emerald-400 font-medium'}`}>
                           {fee > 0 ? `${fee} ₺` : 'Ücretsiz'}
+                          {isAnalog && (
+                            <span className="text-[10px] text-amber-200/90 font-mono block font-normal">(Analog Gövde)</span>
+                          )}
                         </strong>
                         {fee > 0 && (
                           <span className="text-[10px] text-white/40 font-mono block mt-0.5">

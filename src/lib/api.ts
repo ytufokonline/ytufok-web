@@ -444,6 +444,14 @@ export const api = {
             if (Array.isArray(adminBundle.darkroomReservations)) {
               darkroomReservations = adminBundle.darkroomReservations.map((r: any) => ({
                 ...r,
+                slot_time: r.slot_time || r.slot_label || '',
+                film_count: r.film_count ?? r.film_roll_count ?? r.paper_count ?? 1,
+                fee: r.fee ?? (r.process_type === 'film_scan' ? 50 : 0),
+                chemical_source: r.chemical_source || (
+                  Array.isArray(r.chemicals_needed) && r.chemicals_needed.some((c: string) => String(c).toLowerCase().includes('kulüp'))
+                    ? 'club'
+                    : 'personal'
+                ),
                 member: memberById.get(r.member_id) || memberByNo.get(r.student_number)
               }));
             }
@@ -2124,7 +2132,19 @@ export const api = {
 
     try {
       const data = await callAdminAction('get_darkroom_reservations');
-      if (Array.isArray(data)) return data as DarkroomReservation[];
+      if (Array.isArray(data)) {
+        return data.map((r: any) => ({
+          ...r,
+          slot_time: r.slot_time || r.slot_label || '',
+          film_count: r.film_count ?? r.film_roll_count ?? r.paper_count ?? 1,
+          fee: r.fee ?? (r.process_type === 'film_scan' ? 50 : 0),
+          chemical_source: r.chemical_source || (
+            Array.isArray(r.chemicals_needed) && r.chemicals_needed.some((c: string) => String(c).toLowerCase().includes('kulüp'))
+              ? 'club'
+              : 'personal'
+          )
+        })) as DarkroomReservation[];
+      }
     } catch (err) {
       console.warn('getDarkroomReservations error:', err);
     }
@@ -2139,18 +2159,37 @@ export const api = {
   async createDarkroomReservation(
     payload: Omit<DarkroomReservation, 'id' | 'reservation_code' | 'created_at'>
   ): Promise<DarkroomReservation> {
+    let apiUnreachable = false;
     try {
       const res = await fetch('/api/create-darkroom-reservation', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
       });
-      const json = await res.json().catch(() => null);
+      const contentType = res.headers.get('content-type') || '';
+      const json = contentType.includes('application/json') ? await res.json().catch(() => null) : null;
       if (res.ok && json?.success && json?.reservation) {
         return json.reservation;
       }
-    } catch {
-      // API erişilemezse yerel/doğrudan akışa devam et
+      if (json && json.message && res.status >= 400 && res.status < 500) {
+        throw new Error(json.message);
+      }
+      if (!contentType.includes('application/json') && res.status === 404) {
+        apiUnreachable = true;
+      } else if (json?.message) {
+        throw new Error(json.message);
+      } else {
+        apiUnreachable = true;
+      }
+    } catch (err: any) {
+      if (err instanceof Error && !err.message.toLowerCase().includes('fetch') && !err.message.toLowerCase().includes('network')) {
+        throw err;
+      }
+      apiUnreachable = true;
+    }
+
+    if (!apiUnreachable) {
+      throw new Error('Karanlık oda randevusu oluşturulamadı. Lütfen tekrar deneyiniz.');
     }
 
     const isScan = payload.process_type === 'film_scan';
@@ -2176,8 +2215,28 @@ export const api = {
       return newReservation;
     }
 
-    const { member: _m, ...clean } = newReservation;
-    const { data, error } = await supabase.from('darkroom_reservations').insert([clean]).select().single();
+    // Yalnızca Supabase darkroom_reservations şemasındaki standart kolonları gönder
+    const dbRecord: Record<string, any> = {
+      id: newReservation.id,
+      reservation_code: newReservation.reservation_code,
+      member_id: newReservation.member_id,
+      student_number: newReservation.student_number,
+      date: newReservation.date,
+      slot_id: newReservation.slot_id,
+      slot_label: newReservation.slot_time || '',
+      process_type: newReservation.process_type,
+      film_type: newReservation.film_brands_and_asa || newReservation.film_type || null,
+      film_roll_count: newReservation.film_count || 1,
+      paper_count: newReservation.process_type === 'photo_print' ? (newReservation.film_count || 1) : null,
+      chemicals_needed: isScan ? [] : [newReservation.chemical_source === 'club' ? 'Kulüp Kimyasalları' : 'Kendi Kimyası'],
+      enlarger_needed: newReservation.process_type === 'photo_print',
+      experience_level: newReservation.experience_level || null,
+      notes: newReservation.notes || null,
+      status: 'pending',
+      created_at: newReservation.created_at
+    };
+
+    const { data, error } = await supabase.from('darkroom_reservations').insert([dbRecord]).select().single();
     if (error) throw new Error(`Supabase karanlık oda rezervasyon hatası: ${error.message}`);
     return { ...newReservation, ...(data || {}) };
   },

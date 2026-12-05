@@ -171,14 +171,18 @@ export default async function handler(req, res) {
 
     const sanitizedDarkroom = (dkRes.data || []).map(r => {
       const mem = memberMap.get(r.student_number);
+      const effectiveType = r.process_type || r.session_type || 'bw_film';
       return {
         id: r.id,
         reservation_code: r.reservation_code,
         slot_id: r.slot_id,
         student_number: r.student_number,
         date: r.date,
-        slot_time: r.slot_time,
-        session_type: r.session_type,
+        slot_time: r.slot_time || r.slot_label || '',
+        process_type: effectiveType,
+        session_type: effectiveType,
+        film_count: r.film_count || r.film_roll_count || 1,
+        fee: r.fee ?? (effectiveType === 'film_scan' ? 50 : 0),
         status: r.status,
         notes: r.notes,
         approved_by: r.approved_by,

@@ -35,8 +35,10 @@ export default async function handler(req, res) {
     const {
       slot_id,
       student_number,
+      department,
       date,
       slot_time,
+      slot_label,
       session_type,
       process_type,
       film_count,
@@ -45,15 +47,20 @@ export default async function handler(req, res) {
       scan_resolution,
       delivery_method,
       film_brands_and_asa,
+      chemical_source,
+      experience_level,
+      paper_size,
+      needs_assistance,
       notes
     } = body;
 
     const cleanStudentNo = sanitizeString(student_number || '').replace(/\s+/g, '').trim();
     const cleanNotes = sanitizeString(notes || '').trim();
+    const effectiveSlotTime = sanitizeString(slot_time || slot_label || '').trim();
     const effectiveProcessType = process_type || session_type || 'bw_film';
     const isFilmScan = effectiveProcessType === 'film_scan';
 
-    if (!slot_id || !cleanStudentNo || !date || !slot_time) {
+    if (!slot_id || !cleanStudentNo || !date || !effectiveSlotTime) {
       return res.status(400).json({
         success: false,
         message: 'Lütfen seans, öğrenci numarası ve tarih alanlarını eksiksiz doldurunuz.'
@@ -126,7 +133,7 @@ export default async function handler(req, res) {
         .from('darkroom_reservations')
         .select('id')
         .eq('date', date)
-        .or('process_type.eq.film_scan,session_type.eq.film_scan')
+        .eq('process_type', 'film_scan')
         .in('status', ['pending', 'approved', 'in_use', 'completed']);
 
       if (!scanErr && existingDailyScans && existingDailyScans.length >= 1) {
@@ -171,42 +178,99 @@ export default async function handler(req, res) {
     const randomSuffix = Math.random().toString(36).substring(2, 6).toUpperCase();
     const codePrefix = isFilmScan ? 'FT' : 'KO';
     const reservation_code = `${codePrefix}-${new Date().getFullYear()}-${randomSuffix}`;
+    const effectiveFilmCount = isFilmScan ? 1 : (Number(film_count) || 1);
+    const effectiveFee = isFilmScan ? 50 : 0;
+    const effectiveScanRes = isFilmScan ? (scan_resolution || '3200 DPI (JPEG)') : null;
+    const effectiveDelivery = isFilmScan ? (delivery_method || 'WeTransfer Bağlantısı') : null;
+    const effectiveChemicalSource = isFilmScan ? 'personal' : (chemical_source || 'club');
 
-    const newDarkroomRes = {
+    // Ek detayları standart 'notes' kolonunda okunabilir şekilde sakla
+    const metaParts = [];
+    if (isFilmScan) {
+      metaParts.push('Film Tarama (Epson Perfection V600 Photo • 50 ₺)');
+      if (film_format) metaParts.push(`Format: ${sanitizeString(film_format)}`);
+      if (film_type) metaParts.push(`Film Türü: ${sanitizeString(film_type)}`);
+      if (film_brands_and_asa) metaParts.push(`Marka/ASA: ${sanitizeString(film_brands_and_asa)}`);
+      metaParts.push(`Çözünürlük: ${effectiveScanRes}`);
+      metaParts.push(`Teslimat: ${effectiveDelivery}`);
+    } else {
+      metaParts.push(`Kimyasal: ${effectiveChemicalSource === 'club' ? 'Kulüp Kimyasalları' : 'Kendi Kimyası'}`);
+      if (paper_size) metaParts.push(`Kağıt Boyutu: ${sanitizeString(paper_size)}`);
+      if (film_brands_and_asa) metaParts.push(`Film/ASA: ${sanitizeString(film_brands_and_asa)}`);
+      if (needs_assistance) metaParts.push('Yönetim Rehberliği İstendi');
+    }
+    if (department) metaParts.push(`Bölüm: ${sanitizeString(department)}`);
+    const combinedNotes = [cleanNotes, metaParts.length > 0 ? `[${metaParts.join(' | ')}]` : ''].filter(Boolean).join('\n');
+
+    // Supabase darkroom_reservations tablosunun gerçek şemasına birebir uyumlu kayıt
+    const dbRecord = {
       id: crypto.randomUUID(),
-      slot_id,
-      member_id: member.id,
+      reservation_code,
+      member_id: String(member.id || cleanStudentNo),
       student_number: cleanStudentNo,
       date,
-      slot_time,
+      slot_id,
+      slot_label: effectiveSlotTime,
       process_type: effectiveProcessType,
-      session_type: effectiveProcessType,
-      film_count: isFilmScan ? 1 : (Number(film_count) || 1),
+      film_type: isFilmScan
+        ? [film_format, film_type, film_brands_and_asa].filter(Boolean).join(' • ') || null
+        : (film_brands_and_asa || film_type || null),
+      film_roll_count: effectiveFilmCount,
+      paper_count: effectiveProcessType === 'photo_print' ? effectiveFilmCount : null,
+      chemicals_needed: isFilmScan
+        ? []
+        : [effectiveChemicalSource === 'club' ? 'Kulüp Kimyasalları' : 'Kendi Kimyası'],
+      enlarger_needed: effectiveProcessType === 'photo_print',
+      experience_level: experience_level || null,
+      notes: combinedNotes || null,
       status: 'pending',
-      reservation_code,
-      notes: cleanNotes,
-      fee: isFilmScan ? 50 : 0,
-      scanner_model: isFilmScan ? 'Epson Perfection V600 Photo' : null,
-      film_format: film_format || null,
-      film_type: film_type || null,
-      scan_resolution: isFilmScan ? (scan_resolution || '3200 DPI (JPEG)') : null,
-      delivery_method: isFilmScan ? (delivery_method || 'WeTransfer Bağlantısı') : null,
-      film_brands_and_asa: film_brands_and_asa || null,
       created_at: new Date().toISOString()
     };
 
-    const { data: inserted, error: insErr } = await supabase
-      .from('darkroom_reservations')
-      .insert([newDarkroomRes])
-      .select()
-      .single();
+    // Şema önbelleği kaynaklı eksik kolon hatalarına karşı güvenli insert döngüsü
+    let payloadToInsert = { ...dbRecord };
+    let inserted = null;
+    let insErr = null;
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const result = await supabase
+        .from('darkroom_reservations')
+        .insert([payloadToInsert])
+        .select()
+        .single();
+      inserted = result.data;
+      insErr = result.error;
+      if (!insErr) break;
+
+      const missingColMatch = String(insErr.message || '').match(/Could not find the '([^']+)' column/i);
+      if (missingColMatch && missingColMatch[1] && Object.prototype.hasOwnProperty.call(payloadToInsert, missingColMatch[1])) {
+        delete payloadToInsert[missingColMatch[1]];
+        continue;
+      }
+      break;
+    }
 
     if (insErr) throw insErr;
+
+    const responseRecord = {
+      ...(inserted || payloadToInsert),
+      slot_time: effectiveSlotTime,
+      session_type: effectiveProcessType,
+      film_count: effectiveFilmCount,
+      fee: effectiveFee,
+      scanner_model: isFilmScan ? 'Epson Perfection V600 Photo' : null,
+      film_format: film_format || null,
+      film_type: film_type || null,
+      scan_resolution: effectiveScanRes,
+      delivery_method: effectiveDelivery,
+      film_brands_and_asa: film_brands_and_asa || null,
+      chemical_source: effectiveChemicalSource
+    };
 
     const processLabels = {
       film_scan: 'Film Tarama (Epson Perfection V600)',
       bw_film: 'Siyah-Beyaz Film Banyosu',
       bw_print: 'Karanlık Oda Baskı',
+      photo_print: 'Kağıda Fotoğraf Baskısı',
       color_film: 'Renkli Film Banyosu'
     };
     const processLabel = processLabels[effectiveProcessType] || effectiveProcessType;
@@ -216,18 +280,21 @@ export default async function handler(req, res) {
       subject: `[YTÜFOK] Yeni ${isFilmScan ? 'Film Tarama' : 'Karanlık Oda'} Talebi (${reservation_code})`,
       badge: isFilmScan ? 'FİLM TARAMA TALEBİ' : 'KARANLIK ODA RANDEVUSU',
       heading: isFilmScan ? 'Yeni Film Tarama Talebi Geldi' : 'Yeni Karanlık Oda Randevusu Geldi',
-      summary: `${member.full_name} (${cleanStudentNo}) tarafından ${date} tarihinde ${slot_time} seansı için yeni bir talep oluşturuldu.`,
+      summary: `${member.full_name} (${cleanStudentNo}) tarafından ${date} tarihinde ${effectiveSlotTime} seansı için yeni bir talep oluşturuldu.`,
       rows: [
         { label: 'Takip Kodu', value: reservation_code },
         { label: 'İşlem Türü', value: processLabel },
         { label: 'Üye Adı', value: member.full_name },
         { label: 'Öğrenci No', value: cleanStudentNo },
-        { label: 'Tarih & Seans', value: `${date} • ${slot_time}` },
-        { label: 'Film Sayısı', value: `${newDarkroomRes.film_count} rulo` },
-        { label: 'Ücret', value: newDarkroomRes.fee > 0 ? `${newDarkroomRes.fee} ₺ (Teslimde Ödenir)` : 'Ücretsiz' },
+        { label: 'Bölüm', value: department || '' },
+        { label: 'Tarih & Seans', value: `${date} • ${effectiveSlotTime}` },
+        { label: isFilmScan ? 'Film Sayısı' : effectiveProcessType === 'photo_print' ? 'Baskı Adedi' : 'Film Sayısı', value: effectiveProcessType === 'photo_print' ? `${effectiveFilmCount} adet (${paper_size || 'Standart'})` : `${effectiveFilmCount} rulo` },
+        { label: 'Ücret', value: effectiveFee > 0 ? `${effectiveFee} ₺ (Teslimde Ödenir)` : 'Ücretsiz' },
+        { label: 'Kimyasal Kaynağı', value: isFilmScan ? '' : (effectiveChemicalSource === 'club' ? 'Kulüp Kimyasalları' : 'Kendi Kimyası') },
+        { label: 'Rehberlik Talebi', value: !isFilmScan && needs_assistance ? 'Evet (Yönetim desteği istendi)' : '' },
         { label: 'Film Formatı / Türü', value: [film_format, film_type].filter(Boolean).join(' / ') },
         { label: 'Film Marka / ASA', value: film_brands_and_asa || '' },
-        { label: 'Çözünürlük / Teslimat', value: isFilmScan ? `${newDarkroomRes.scan_resolution} • ${newDarkroomRes.delivery_method}` : '' },
+        { label: 'Çözünürlük / Teslimat', value: isFilmScan ? `${effectiveScanRes} • ${effectiveDelivery}` : '' },
         { label: 'Notlar', value: cleanNotes || '' }
       ]
     });
@@ -238,8 +305,8 @@ export default async function handler(req, res) {
 
     return res.status(200).json({
       success: true,
-      data: inserted,
-      reservation: inserted,
+      data: responseRecord,
+      reservation: responseRecord,
       reservation_code,
       message: successMessage
     });

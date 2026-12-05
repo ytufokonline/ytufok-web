@@ -7,6 +7,82 @@ const SUPABASE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY ||
   process.env.VITE_SUPABASE_ANON_KEY ||
   'sb_publishable_FprSN-yF3DLUu8MRs-g7Yg_gSC9TQvj';
 
+// Yönetim Kurulu (8 Üye) ve Denetim Kurulu (2 Üye) Öğrenci Numaraları
+const BOARD_STUDENT_NUMBERS = new Set([
+  '24084005', // Sıla Dönmez
+  '21065054', // Yavuz Selim Bahadır
+  '23084041', // Alara Tezelli
+  '23084006', // Duru Anlar
+  '24084023', // Yağmur Dursun
+  '24084024', // Sümeyra Sever
+  '24084602', // İlayda Sudem Güneş
+  '24084025'  // Öykü Aydın
+]);
+
+const AUDIT_STUDENT_NUMBERS = new Set([
+  '23023616', // Işıl Tınmaz
+  '23084501'  // İlyas Güner
+]);
+
+async function normalizeAndRepairLeadershipMembers(supabase, membersList) {
+  if (!Array.isArray(membersList) || membersList.length === 0) return [];
+  const repairPromises = [];
+
+  const normalized = membersList.map((m) => {
+    if (!m) return m;
+    const cleanNo = String(m.student_number || '').trim().toLowerCase().replace(/\s+/g, '');
+
+    if (BOARD_STUDENT_NUMBERS.has(cleanNo)) {
+      const targetRole = m.role === 'admin' ? 'admin' : 'board';
+      const needsDbFix = m.member_type !== 'board' || (m.role !== 'board' && m.role !== 'admin') || m.status !== 'active';
+      if (needsDbFix && m.id) {
+        repairPromises.push(
+          supabase
+            .from('members')
+            .update({ status: 'active', member_type: 'board', role: targetRole, updated_at: new Date().toISOString() })
+            .eq('id', m.id)
+            .then(() => {})
+            .catch(() => {})
+        );
+      }
+      return { ...m, status: 'active', member_type: 'board', role: targetRole };
+    }
+
+    if (AUDIT_STUDENT_NUMBERS.has(cleanNo)) {
+      const needsDbFix = m.member_type !== 'audit' || m.status !== 'active';
+      if (needsDbFix && m.id) {
+        repairPromises.push(
+          (async () => {
+            try {
+              const { error } = await supabase
+                .from('members')
+                .update({ status: 'active', member_type: 'audit', role: 'audit', updated_at: new Date().toISOString() })
+                .eq('id', m.id);
+              if (error) {
+                await supabase
+                  .from('members')
+                  .update({ status: 'active', member_type: 'audit', updated_at: new Date().toISOString() })
+                  .eq('id', m.id);
+              }
+            } catch {
+              // ignore
+            }
+          })()
+        );
+      }
+      return { ...m, status: 'active', member_type: 'audit', role: 'audit' };
+    }
+
+    return m;
+  });
+
+  if (repairPromises.length > 0) {
+    await Promise.allSettled(repairPromises);
+  }
+
+  return normalized;
+}
+
 const MOCK_EVENT_IDS = new Set([
   'event-kapadokya-2026',
   'event-gece-atolyesi-2026',
@@ -161,10 +237,12 @@ export default async function handler(req, res) {
         }
       });
 
+      const repairedMembers = await normalizeAndRepairLeadershipMembers(supabase, memRes.data || []);
+
       return res.status(200).json({
         success: true,
         data: {
-          members: memRes.data || [],
+          members: repairedMembers,
           reservations: resRes.data || [],
           darkroomReservations: darkRes.data || [],
           eventSuggestions: sugRes.data || [],
@@ -184,7 +262,8 @@ export default async function handler(req, res) {
         .order('full_name', { ascending: true });
 
       if (error) throw error;
-      return res.status(200).json({ success: true, data: data || [] });
+      const repairedMembers = await normalizeAndRepairLeadershipMembers(supabase, data || []);
+      return res.status(200).json({ success: true, data: repairedMembers });
     }
 
     if (action === 'add_member') {
@@ -240,14 +319,24 @@ export default async function handler(req, res) {
       for (const rawNum of studentNumbers) {
         const cleanNum = String(rawNum).trim();
         if (!cleanNum) continue;
+        const normalizedNo = cleanNum.toLowerCase().replace(/\s+/g, '');
+
+        // Yönetim ve Denetim Kurulu üyelerinin statüsü toplu güncelleme ile ezilmez
+        if (BOARD_STUDENT_NUMBERS.has(normalizedNo) || AUDIT_STUDENT_NUMBERS.has(normalizedNo)) {
+          continue;
+        }
 
         const { data: existing } = await supabase
           .from('members')
-          .select('id, student_number, full_name')
+          .select('id, student_number, full_name, role, member_type')
           .ilike('student_number', cleanNum)
           .maybeSingle();
 
         if (existing) {
+          const isLeadership = existing.role === 'admin' || existing.role === 'board' || existing.role === 'audit' || existing.member_type === 'board' || existing.member_type === 'audit';
+          if (isLeadership) {
+            continue;
+          }
           await supabase
             .from('members')
             .update({

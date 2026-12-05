@@ -110,11 +110,11 @@ function normalizeMemberRecord(m: Member): Member {
       notes: 'Denetim Kurulu Üyesi'
     };
   }
-  if (m.role === 'admin' || m.role === 'board') {
-    return { ...m, member_type: 'board' };
+  if (m.role === 'admin' || m.role === 'board' || m.member_type === 'board') {
+    return { ...m, member_type: 'board', status: m.status === 'suspended' ? 'suspended' : 'active' };
   }
-  if (m.role === 'audit') {
-    return { ...m, member_type: 'audit' };
+  if (m.role === 'audit' || m.member_type === 'audit') {
+    return { ...m, member_type: 'audit', status: m.status === 'suspended' ? 'suspended' : 'active' };
   }
   if (isStudentInActiveWhitelist(m.student_number)) {
     return { ...m, member_type: 'active', status: 'active' };
@@ -525,7 +525,49 @@ export const api = {
       return { success: false, message: 'Lütfen öğrenci numaranızı giriniz.' };
     }
 
-    // 1. Güvenli PostgreSQL RPC Sorgusu (SECURITY DEFINER ile RLS aşımı ve güvenli tekil üye doğrulama)
+    // 1. Öncelikli: Güvenli Sunucu Serverless API Endpoint'i (/api/verify-member)
+    // Yönetim Kurulu, Denetim Kurulu, Aktif Üye ve Normal Üye statülerini sunucu tarafında eksiksiz çözümler.
+    try {
+      const res = await fetch('/api/verify-member', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ studentNumber: cleanNumber })
+      });
+      if (res.ok) {
+        const json = await res.json();
+        if (json && json.success) {
+          const rawMember: Member = json.member || {
+            id: json.id || cleanNumber,
+            student_number: cleanNumber,
+            full_name: json.full_name || 'Kulüp Üyesi',
+            department: json.department || 'Yıldız Teknik Üniversitesi',
+            status: json.is_active ? 'active' : 'normal',
+            member_type: json.member_type || 'normal'
+          };
+          const member = normalizeMemberRecord(rawMember);
+          const tier = resolveMemberTier(member);
+          const effectiveMember: Member = { ...member, member_type: tier };
+          const tierLabel = tier === 'board'
+            ? 'Yönetim Kurulu'
+            : tier === 'audit'
+            ? 'Denetim Kurulu'
+            : tier === 'active' || tier === 'honorary_active'
+            ? 'Aktif Üye'
+            : 'Normal Üye';
+
+          return {
+            success: true,
+            member: effectiveMember,
+            message: json.message || `Hoş geldiniz, ${member.full_name} (${member.department}). ${tierLabel} olarak doğrulandınız.`
+          };
+        }
+        return json;
+      }
+    } catch {
+      // ignore and fallback (e.g. local Vite dev without serverless proxy)
+    }
+
+    // 2. Fallback: Güvenli PostgreSQL RPC Sorgusu (SECURITY DEFINER ile RLS aşımı ve güvenli tekil üye doğrulama)
     if (isSupabaseConfigured()) {
       try {
         const { data: rpcRes, error: rpcErr } = await supabase.rpc('verify_student_member', {
@@ -562,7 +604,7 @@ export const api = {
         console.warn('Supabase RPC verification error:', err);
       }
 
-      // 1.2. Fallback Tekil Satır Sorgusu
+      // 2.2. Fallback Tekil Satır Sorgusu
       try {
         const { data, error } = await supabase
           .from('members')
@@ -606,47 +648,6 @@ export const api = {
       } catch (err) {
         console.warn('Supabase direct verification error:', err);
       }
-    }
-
-    // 2. Serverless API Endpoint'ini Fallback Olarak Dene
-    try {
-      const res = await fetch('/api/verify-member', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ studentNumber: cleanNumber })
-      });
-      if (res.ok) {
-        const json = await res.json();
-        if (json && json.success) {
-          const rawMember: Member = json.member || {
-            id: json.id || cleanNumber,
-            student_number: cleanNumber,
-            full_name: json.full_name || 'Kulüp Üyesi',
-            department: json.department || 'Yıldız Teknik Üniversitesi',
-            status: json.is_active ? 'active' : 'normal',
-            member_type: json.member_type || 'normal'
-          };
-          const member = normalizeMemberRecord(rawMember);
-          const tier = resolveMemberTier(member);
-          const effectiveMember: Member = { ...member, member_type: tier };
-          const tierLabel = tier === 'board'
-            ? 'Yönetim Kurulu'
-            : tier === 'audit'
-            ? 'Denetim Kurulu'
-            : tier === 'active' || tier === 'honorary_active'
-            ? 'Aktif Üye'
-            : 'Normal Üye';
-
-          return {
-            success: true,
-            member: effectiveMember,
-            message: json.message || `Hoş geldiniz, ${member.full_name} (${member.department}). ${tierLabel} olarak doğrulandınız.`
-          };
-        }
-        return json;
-      }
-    } catch {
-      // ignore
     }
 
     // 3. Yerel & Çevrimdışı ve Geliştirme Doğrulama Fallback'i:

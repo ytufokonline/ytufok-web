@@ -6,6 +6,90 @@ const SUPABASE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY ||
   process.env.VITE_SUPABASE_ANON_KEY ||
   'sb_publishable_FprSN-yF3DLUu8MRs-g7Yg_gSC9TQvj';
 
+// Yönetim Kurulu Öğrenci Numaraları (8 Üye - Daima 'board' statüsünde)
+const BOARD_STUDENT_NUMBERS = new Set([
+  '24084005', // Sıla Dönmez (Kulüp Başkanı)
+  '21065054', // Yavuz Selim Bahadır (Başkan Yardımcısı)
+  '23084041', // Alara Tezelli (Başkan Yardımcısı)
+  '23084006', // Duru Anlar (Sayman)
+  '24084023', // Yağmur Dursun (Genel Sekreter)
+  '24084024', // Sümeyra Sever (Sosyal Medya Koordinatörü)
+  '24084602', // İlayda Sudem Güneş (Gezi Koordinatörü)
+  '24084025'  // Öykü Aydın (Sponsorluk Koordinatörü)
+]);
+
+// Denetim Kurulu Öğrenci Numaraları (2 Üye - Daima 'audit' statüsünde)
+const AUDIT_STUDENT_NUMBERS = new Set([
+  '23023616', // Işıl Tınmaz
+  '23084501'  // İlyas Güner
+]);
+
+function resolveEffectiveMemberType(record, normalizedNo, isWhitelistedActive) {
+  if (
+    BOARD_STUDENT_NUMBERS.has(normalizedNo) ||
+    record?.role === 'admin' ||
+    record?.role === 'board' ||
+    record?.member_type === 'board'
+  ) {
+    return 'board';
+  }
+  if (
+    AUDIT_STUDENT_NUMBERS.has(normalizedNo) ||
+    record?.role === 'audit' ||
+    record?.member_type === 'audit'
+  ) {
+    return 'audit';
+  }
+  if (record?.member_type === 'honorary_active') {
+    return 'honorary_active';
+  }
+  if (isWhitelistedActive || record?.member_type === 'active') {
+    return 'active';
+  }
+  if (record?.member_type === 'honorary') {
+    return 'honorary';
+  }
+  return 'normal';
+}
+
+function getTierLabelTr(tier) {
+  if (tier === 'board') return 'Yönetim Kurulu';
+  if (tier === 'audit') return 'Denetim Kurulu';
+  if (tier === 'active' || tier === 'honorary_active') return 'Aktif Üye';
+  if (tier === 'honorary') return 'Fahri Üye';
+  return 'Normal Üye';
+}
+
+async function syncLeadershipRowInDb(supabase, cleanNumber, effType) {
+  if (effType !== 'board' && effType !== 'audit') return;
+  try {
+    const updatePayload = {
+      status: 'active',
+      member_type: effType,
+      role: effType,
+      updated_at: new Date().toISOString()
+    };
+    const { error } = await supabase
+      .from('members')
+      .update(updatePayload)
+      .ilike('student_number', cleanNumber);
+
+    // Eğer role CHECK constraint'i 'audit' kabul etmiyorsa sadece member_type + status güncelle
+    if (error && effType === 'audit') {
+      await supabase
+        .from('members')
+        .update({
+          status: 'active',
+          member_type: 'audit',
+          updated_at: new Date().toISOString()
+        })
+        .ilike('student_number', cleanNumber);
+    }
+  } catch {
+    // ignore
+  }
+}
+
 // 127 Aktif Üye Öğrenci Numaraları Listesi (Kasım 2026)
 const ACTIVE_STUDENT_WHITELIST = new Set([
   '25093029', '25035705', '26046070', '2408a032', '2605c004', '26046027', '23028704', '24089053',
@@ -70,9 +154,14 @@ export default async function handler(req, res) {
         p_student_number: cleanNumber
       });
       if (!rpcErr && rpcData && rpcData.success) {
-        const effType = (isWhitelistedActive || rpcData.member?.member_type === 'active' || rpcData.member?.role === 'admin' || rpcData.member?.role === 'board')
-          ? 'active'
-          : (rpcData.member?.member_type || 'normal');
+        const effType = resolveEffectiveMemberType(rpcData.member, normalizedNo, isWhitelistedActive);
+
+        // Yönetim veya Denetim Kurulu üyesinin DB statüsü kaymışsa otomatik onar
+        if ((effType === 'board' || effType === 'audit') && rpcData.member?.member_type !== effType) {
+          await syncLeadershipRowInDb(supabase, cleanNumber, effType);
+        }
+
+        const tierLabel = getTierLabelTr(effType);
 
         // GÜVENLİK (BULGU-06): role bilgisi ASLA dışarı sızdırılmaz (daima 'member' maskelenir).
         // member_type ise rezervasyon önceliği için güvenle döndürülür.
@@ -91,7 +180,7 @@ export default async function handler(req, res) {
             member_type: effType,
             role: 'member'
           },
-          message: rpcData.message || 'Kulüp üyeliğiniz doğrulandı.'
+          message: `Hoş geldiniz, ${rpcData.member?.full_name || cleanNumber}. ${tierLabel} olarak doğrulandınız.`
         });
       }
     } catch {
@@ -242,8 +331,16 @@ export default async function handler(req, res) {
       });
     }
 
-    // Beyaz listedeyse ve DB'de active değilse arkaplanda güncelle
-    if (isWhitelistedActive && (data.member_type !== 'active' || data.status !== 'active')) {
+    const effType = resolveEffectiveMemberType(data, normalizedNo, isWhitelistedActive);
+
+    // Yönetim veya Denetim Kurulu statüsü DB'de bozulmuşsa otomatik onar
+    if (
+      (effType === 'board' && (data.member_type !== 'board' || (data.role !== 'board' && data.role !== 'admin') || data.status !== 'active')) ||
+      (effType === 'audit' && (data.member_type !== 'audit' || data.status !== 'active'))
+    ) {
+      await syncLeadershipRowInDb(supabase, cleanNumber, effType);
+    } else if (effType === 'active' && isWhitelistedActive && (data.member_type !== 'active' || data.status !== 'active')) {
+      // Beyaz listedeyse ve DB'de active değilse arkaplanda güncelle (board/audit asla ezilmez)
       supabase
         .from('members')
         .update({ status: 'active', member_type: 'active', updated_at: new Date().toISOString() })
@@ -252,9 +349,7 @@ export default async function handler(req, res) {
         .catch(() => {});
     }
 
-    const effType = (isWhitelistedActive || data.member_type === 'active' || data.role === 'admin' || data.role === 'board')
-      ? 'active'
-      : (data.member_type || 'normal');
+    const tierLabel = getTierLabelTr(effType);
 
     // GÜVENLİK (BULGU-06): role alanı ASLA sızdırılmaz (daima 'member' maskelenir).
     // member_type ise rezervasyon kuralları ve hakları için güvenle döner.
@@ -273,7 +368,7 @@ export default async function handler(req, res) {
         member_type: effType,
         role: 'member'
       },
-      message: `Hoş geldiniz, ${data.full_name} (${data.department}). Üyeliğiniz doğrulandı.`
+      message: `Hoş geldiniz, ${data.full_name} (${data.department}). ${tierLabel} olarak doğrulandınız.`
     });
   } catch {
     return res.status(500).json({ success: false, message: 'Doğrulama sunucu hatası.' });

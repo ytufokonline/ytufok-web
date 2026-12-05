@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import { checkRateLimit, getClientIp, sanitizeString } from './_security.js';
+import { sendClubNotificationEmail } from './_mailer.js';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL || 'https://hqmwlrilmtblnsumwcmr.supabase.co';
 const SUPABASE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY ||
@@ -201,6 +202,35 @@ export default async function handler(req, res) {
       .single();
 
     if (insErr) throw insErr;
+
+    const processLabels = {
+      film_scan: 'Film Tarama (Epson Perfection V600)',
+      bw_film: 'Siyah-Beyaz Film Banyosu',
+      bw_print: 'Karanlık Oda Baskı',
+      color_film: 'Renkli Film Banyosu'
+    };
+    const processLabel = processLabels[effectiveProcessType] || effectiveProcessType;
+
+    // Kulüp mail adresine bildirim gönder
+    await sendClubNotificationEmail({
+      subject: `[YTÜFOK] Yeni ${isFilmScan ? 'Film Tarama' : 'Karanlık Oda'} Talebi (${reservation_code})`,
+      badge: isFilmScan ? 'FİLM TARAMA TALEBİ' : 'KARANLIK ODA RANDEVUSU',
+      heading: isFilmScan ? 'Yeni Film Tarama Talebi Geldi' : 'Yeni Karanlık Oda Randevusu Geldi',
+      summary: `${member.full_name} (${cleanStudentNo}) tarafından ${date} tarihinde ${slot_time} seansı için yeni bir talep oluşturuldu.`,
+      rows: [
+        { label: 'Takip Kodu', value: reservation_code },
+        { label: 'İşlem Türü', value: processLabel },
+        { label: 'Üye Adı', value: member.full_name },
+        { label: 'Öğrenci No', value: cleanStudentNo },
+        { label: 'Tarih & Seans', value: `${date} • ${slot_time}` },
+        { label: 'Film Sayısı', value: `${newDarkroomRes.film_count} rulo` },
+        { label: 'Ücret', value: newDarkroomRes.fee > 0 ? `${newDarkroomRes.fee} ₺ (Teslimde Ödenir)` : 'Ücretsiz' },
+        { label: 'Film Formatı / Türü', value: [film_format, film_type].filter(Boolean).join(' / ') },
+        { label: 'Film Marka / ASA', value: film_brands_and_asa || '' },
+        { label: 'Çözünürlük / Teslimat', value: isFilmScan ? `${newDarkroomRes.scan_resolution} • ${newDarkroomRes.delivery_method}` : '' },
+        { label: 'Notlar', value: cleanNotes || '' }
+      ]
+    });
 
     const successMessage = isFilmScan
       ? `Film tarama randevunuz alındı! Takip Kodunuz: ${reservation_code}. Ücret: 50 ₺ (Kulüp odasında teslimde tahsil edilir).`

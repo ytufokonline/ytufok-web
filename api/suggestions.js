@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 import fs from 'fs';
 import { getAuthenticatedAdmin, checkRateLimit, getClientIp, sanitizeString } from './_security.js';
+import { sendClubNotificationEmail } from './_mailer.js';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL || 'https://hqmwlrilmtblnsumwcmr.supabase.co';
 const SUPABASE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY ||
@@ -84,6 +85,22 @@ export default async function handler(req, res) {
       const localList = readLocalTmp();
       localList.unshift(newSuggestion);
       writeLocalTmp(localList.slice(0, 100));
+
+      // Kulüp mail adresine bildirim gönder
+      await sendClubNotificationEmail({
+        subject: `[YTÜFOK] Yeni Etkinlik Önerisi: ${newSuggestion.title}`,
+        badge: 'ETKİNLİK ÖNERİSİ',
+        heading: 'Yeni Bir Etkinlik Önerisi Geldi',
+        summary: `${newSuggestion.suggested_by} yeni bir etkinlik/gezi önerisinde bulundu.`,
+        rows: [
+          { label: 'Başlık', value: newSuggestion.title },
+          { label: 'Kategori', value: newSuggestion.category },
+          { label: 'Öneren', value: newSuggestion.suggested_by },
+          { label: 'İletişim', value: newSuggestion.contact_info || 'Belirtilmedi' },
+          { label: 'Konum', value: newSuggestion.location || '' },
+          { label: 'Açıklama', value: newSuggestion.description }
+        ]
+      });
 
       return res.status(201).json({ success: true, message: 'Öneriniz yönetime iletildi!', suggestion: newSuggestion });
     } catch {

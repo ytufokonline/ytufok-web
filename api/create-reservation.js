@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import { checkRateLimit, getClientIp, sanitizeString } from './_security.js';
+import { sendClubNotificationEmail } from './_mailer.js';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL || 'https://hqmwlrilmtblnsumwcmr.supabase.co';
 const SUPABASE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY ||
@@ -179,6 +180,25 @@ export default async function handler(req, res) {
         .update({ phone: cleanPhone })
         .eq('id', member.id);
     }
+
+    // Kulüp mail adresine bildirim gönder
+    await sendClubNotificationEmail({
+      subject: `[YTÜFOK] Yeni Ekipman Talebi: ${eq.name} (${reservation_code})`,
+      badge: 'EKİPMAN REZERVASYONU',
+      heading: `Yeni Ekipman Talebi Geldi`,
+      summary: `${member.full_name} (${cleanStudentNo}) tarafından ${eq.name} için yeni bir rezervasyon talebi oluşturuldu.`,
+      rows: [
+        { label: 'Takip Kodu', value: reservation_code },
+        { label: 'Ekipman', value: eq.name },
+        { label: 'Üye Adı', value: member.full_name },
+        { label: 'Öğrenci No', value: cleanStudentNo },
+        { label: 'Telefon', value: cleanPhone || 'Belirtilmedi' },
+        { label: 'Teslim / İade Tarihi', value: `${pickup_date} → ${return_date}` },
+        { label: 'Kiralama Bedeli', value: fee > 0 ? `${fee} ₺ (Teslimde Ödenir)` : 'Ücretsiz' },
+        { label: 'Kullanım Amacı', value: cleanPurpose || 'Belirtilmedi' },
+        { label: 'Ek Notlar', value: additional_notes ? sanitizeString(additional_notes) : '' }
+      ]
+    });
 
     return res.status(200).json({
       success: true,

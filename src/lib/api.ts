@@ -127,7 +127,7 @@ function sanitizeEquipmentItem(item: Equipment): Equipment {
   const calculatedFee = getEquipmentRentalFee(item);
   let updated: Equipment = {
     ...item,
-    rental_fee: typeof item.rental_fee === 'number' && item.rental_fee >= 0 ? item.rental_fee : calculatedFee
+    rental_fee: typeof item.rental_fee === 'number' && item.rental_fee > 0 ? item.rental_fee : calculatedFee
   };
   if (updated.category === 'lens') {
     let desc = updated.description || '';

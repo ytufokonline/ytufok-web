@@ -238,8 +238,9 @@ export function getPreviousBusinessDay(dateStr: string): string {
  * - Canon EOS 1000D: 30 ₺
  * - Nikon D5000: 30 ₺
  * - Canon EOS 650 (Analog): 30 ₺
+ * - Harici Tepe Flaşı (Canon Speedlite 580EX II): 30 ₺
  * - Tüm Lensler (Objektifler): 50 ₺
- * - Diğer (Kompakt Analog / Flaş / Filtre): 0 ₺ (Ücretsiz)
+ * - Diğer (Kompakt Analog / Filtre): 0 ₺ (Ücretsiz)
  */
 export function getEquipmentRentalFee(item?: {
   id?: string;
@@ -249,7 +250,7 @@ export function getEquipmentRentalFee(item?: {
   rental_fee?: number;
 } | null): number {
   if (!item) return 0;
-  if (typeof item.rental_fee === 'number' && item.rental_fee >= 0) {
+  if (typeof item.rental_fee === 'number' && item.rental_fee > 0) {
     return item.rental_fee;
   }
   const id = (item.id || '').toLowerCase();
@@ -262,6 +263,9 @@ export function getEquipmentRentalFee(item?: {
   if (id === 'e-1000d' || name.includes('1000d')) return 30;
   if (id === 'e-nikon' || (name.includes('nikon') && (cat === 'camera' || name.includes('gövde') || name.includes('d5000')))) return 30;
   if (id === 'e-650' || name.includes('650') || name.includes('eos 650')) return 30;
+
+  // Flaş & Aydınlatma
+  if (id === 'e-speedlite' || cat === 'lighting' || name.includes('speedlite') || name.includes('580ex') || name.includes('flaş') || name.includes('flash')) return 30;
 
   // Tüm Lensler
   if (cat === 'lens' || name.includes('lens') || name.includes('objektif') || name.includes('macro') || name.includes('telefoto') || name.includes('18-55') || name.includes('50mm') || name.includes('85mm') || name.includes('70-200') || name.includes('17-40') || name.includes('24-105') || name.includes('10-20')) {

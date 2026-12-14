@@ -383,7 +383,7 @@ export const INITIAL_EQUIPMENT: Equipment[] = [
     brand: 'Canon',
     model: 'Speedlite 580EX II',
     serial_number: 'YTU-FLASH-580EXII',
-    rental_fee: 0,
+    rental_fee: 30,
     description: 'GN 58 yüksek kılavuz numarası ve dönebilir sektirme başlığıyla profesyonel E-TTL II harici tepe flaşı.',
     specs: {
       'Kılavuz Numarası': 'GN 58 (ISO 100, 105mm)',

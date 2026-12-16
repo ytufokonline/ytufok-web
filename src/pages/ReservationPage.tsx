@@ -376,7 +376,7 @@ export const ReservationPage: React.FC<ReservationPageProps> = ({ preselectedEqu
                   <div className="flex justify-between items-center text-white/60 pt-1 border-t border-white/[0.04]">
                     <span>Kiralama Bedeli:</span>
                     <strong className="text-amber-300 font-mono font-bold">
-                      {fee > 0 ? `${fee} ₺ (Teslimde Ödenir)` : 'Ücretsiz'}
+                      {fee > 0 ? `${fee} ₺ (makbuz karşılığında alınır)` : 'Ücretsiz'}
                     </strong>
                   </div>
                 </div>
@@ -958,6 +958,9 @@ export const ReservationPage: React.FC<ReservationPageProps> = ({ preselectedEqu
                       <div className="text-right">
                         <strong className={`font-mono text-sm block ${fee > 0 ? 'text-amber-300 font-bold' : 'text-emerald-400 font-medium'}`}>
                           {fee > 0 ? `${fee} ₺` : 'Ücretsiz'}
+                          {fee > 0 && (
+                            <span className="text-[11px] text-white/60 font-sans font-normal"> • makbuz karşılığında alınır</span>
+                          )}
                           {isAnalog && (
                             <span className="text-[10px] text-amber-200/90 font-mono block font-normal">(Analog Gövde)</span>
                           )}

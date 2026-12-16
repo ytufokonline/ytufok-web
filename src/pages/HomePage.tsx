@@ -336,15 +336,6 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate, onSelectEquipmen
                     alt={item.name}
                     className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                   />
-                  <div className="absolute top-3 left-3">
-                    <span className={`px-2 py-0.5 rounded-lg backdrop-blur-md font-mono text-[10px] font-bold border shadow-sm ${
-                      getEquipmentRentalFee(item) > 0
-                        ? 'bg-black/75 border-amber-400/40 text-amber-300'
-                        : 'bg-black/70 border-white/10 text-white/50'
-                    }`}>
-                      {getEquipmentRentalFee(item) > 0 ? `${getEquipmentRentalFee(item)} ₺` : 'Ücretsiz'}
-                    </span>
-                  </div>
                   <div className="absolute top-3 right-3">
                     <StatusBadge status={item.status} type="equipment" size="sm" />
                   </div>
@@ -356,6 +347,14 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate, onSelectEquipmen
                   <h4 className="text-sm font-medium text-white group-hover:text-white transition-colors">
                     {item.name}
                   </h4>
+                  <div className="text-[11px] font-mono text-white/50">
+                    Kiralama: <strong className={getEquipmentRentalFee(item) > 0 ? 'text-amber-300 font-semibold' : 'text-emerald-400 font-semibold'}>
+                      {getEquipmentRentalFee(item) > 0 ? `${getEquipmentRentalFee(item)} ₺` : 'Ücretsiz'}
+                    </strong>
+                    {getEquipmentRentalFee(item) > 0 && (
+                      <span className="text-white/50 font-sans font-normal"> • makbuz karşılığında alınır</span>
+                    )}
+                  </div>
                   <div className="flex items-center justify-between text-xs font-mono pt-1 text-white/40">
                     <span>{item.current_condition || 'Standart'}</span>
                     <span className="text-white/70 group-hover:text-white flex items-center gap-1 transition-colors">

@@ -242,20 +242,13 @@ export const EquipmentPage: React.FC<EquipmentPageProps> = ({ onSelectEquipmentT
                 <div className="absolute top-3 right-3">
                   <StatusBadge status={item.status} type="equipment" size="sm" />
                 </div>
-                <div className="absolute top-3 left-3 flex items-center gap-1.5">
-                  <span className={`px-2.5 py-1 rounded-lg backdrop-blur-md font-mono text-[11px] font-bold shadow-md border ${
-                    getEquipmentRentalFee(item) > 0
-                      ? 'bg-black/75 border-amber-400/40 text-amber-300'
-                      : 'bg-black/70 border-white/10 text-white/50'
-                  }`}>
-                    {getEquipmentRentalFee(item) > 0 ? `${getEquipmentRentalFee(item)} ₺` : 'Ücretsiz'}
-                  </span>
-                  {(item.id === 'e-650' || item.category === 'analog') && (
+                {(item.id === 'e-650' || item.category === 'analog') && (
+                  <div className="absolute top-3 left-3 flex items-center gap-1.5">
                     <span className="px-2 py-1 rounded-lg backdrop-blur-md font-mono text-[10px] font-bold shadow-md border bg-black/75 border-amber-500/40 text-amber-300 uppercase tracking-wider">
                       Analog
                     </span>
-                  )}
-                </div>
+                  </div>
+                )}
                 <div className="absolute bottom-3 left-3">
                   <span className="px-2 py-0.5 rounded bg-black/70 backdrop-blur-md text-[10px] font-mono text-white/80 border border-white/10">
                     {item.serial_number}
@@ -278,12 +271,15 @@ export const EquipmentPage: React.FC<EquipmentPageProps> = ({ onSelectEquipmentT
                 </div>
 
                 <div className="pt-3 border-t border-white/[0.06] flex items-center justify-between gap-3 text-xs">
-                  <div className="flex flex-col gap-0.5">
+                  <div className="flex flex-col gap-0.5 min-w-0">
                     <span className="text-white/40 text-[11px] font-mono">
                       Kondisyon: <strong className="text-white font-normal">{item.current_condition || 'Standart'}</strong>
                     </span>
-                    <span className="text-[11px] font-mono text-white/50">
+                    <span className="text-[11px] font-mono text-white/50 leading-snug">
                       Kiralama: <strong className={getEquipmentRentalFee(item) > 0 ? 'text-amber-300 font-semibold' : 'text-emerald-400 font-semibold'}>{getEquipmentRentalFee(item) > 0 ? `${getEquipmentRentalFee(item)} ₺` : 'Ücretsiz'}</strong>
+                      {getEquipmentRentalFee(item) > 0 && (
+                        <span className="text-white/50 font-sans font-normal"> • makbuz karşılığında alınır</span>
+                      )}
                     </span>
                   </div>
 
@@ -294,7 +290,7 @@ export const EquipmentPage: React.FC<EquipmentPageProps> = ({ onSelectEquipmentT
                       onNavigate('reserve');
                     }}
                     disabled={item.status !== 'available'}
-                    className={`px-4 py-2 rounded-xl text-xs font-mono font-medium transition-all ${
+                    className={`shrink-0 px-4 py-2 rounded-xl text-xs font-mono font-medium transition-all ${
                       item.status === 'available'
                         ? 'bg-white text-black hover:bg-white/90 cursor-pointer shadow-sm active:scale-[0.98]'
                         : 'border border-white/10 text-white/40 bg-white/5 cursor-not-allowed'
@@ -387,18 +383,23 @@ export const EquipmentPage: React.FC<EquipmentPageProps> = ({ onSelectEquipmentT
                 </div>
 
                 {/* Kiralama Bedeli Banner */}
-                <div className="p-4 rounded-2xl bg-amber-400/[0.08] border border-amber-400/25 flex items-center justify-between">
+                <div className="p-4 rounded-2xl bg-amber-400/[0.08] border border-amber-400/25 flex items-center justify-between gap-3">
                   <div>
                     <span className="text-[10px] font-mono uppercase tracking-wider text-amber-300/80 block">Kiralama Bedeli</span>
                     <span className="text-xs text-white/70 font-light">
                       {getEquipmentRentalFee(selectedItemForModal) > 0
-                        ? 'Teslim alma anında Davutpaşa Kulüpler Vadisi kulüp odasında tahsil edilir.'
+                        ? 'Teslim alma anında Davutpaşa Kulüpler Vadisi kulüp odasında makbuz karşılığında alınır.'
                         : 'Bu ekipman için kiralama bedeli veya depozito alınmaz.'}
                     </span>
                   </div>
-                  <strong className="text-xl font-mono font-bold text-amber-300 shrink-0 ml-3">
-                    {getEquipmentRentalFee(selectedItemForModal) > 0 ? `${getEquipmentRentalFee(selectedItemForModal)} ₺` : 'Ücretsiz'}
-                  </strong>
+                  <div className="text-right shrink-0">
+                    <strong className="text-xl font-mono font-bold text-amber-300 block">
+                      {getEquipmentRentalFee(selectedItemForModal) > 0 ? `${getEquipmentRentalFee(selectedItemForModal)} ₺` : 'Ücretsiz'}
+                    </strong>
+                    {getEquipmentRentalFee(selectedItemForModal) > 0 && (
+                      <span className="text-[10px] text-amber-200/80 font-sans block">makbuz karşılığında alınır</span>
+                    )}
+                  </div>
                 </div>
 
                 {(selectedItemForModal.id === 'e-650' || selectedItemForModal.category === 'analog') && (

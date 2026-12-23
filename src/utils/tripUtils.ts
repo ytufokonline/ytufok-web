@@ -276,3 +276,33 @@ export function getEquipmentRentalFee(item?: {
 
   return 0;
 }
+
+/**
+ * Kompakt analog makineler (Fujifilm Clear Shot M vb.) üyelerde 1 aya (30 gün) kadar kalabilir.
+ * Diğer tüm ekipmanlarda standart kiralama süresi 2 gündür.
+ */
+export function isCompactAnalogEquipment(item?: {
+  id?: string;
+  name?: string;
+  model?: string;
+  category?: string;
+} | null): boolean {
+  if (!item) return false;
+  const id = (item.id || '').toLowerCase();
+  const name = (item.name || item.model || '').toLowerCase();
+  return (
+    id.startsWith('e-clearshot') ||
+    name.includes('clear shot') ||
+    name.includes('clearshot') ||
+    (item.category === 'analog' && name.includes('kompakt'))
+  );
+}
+
+export function getMaxRentalDays(item?: {
+  id?: string;
+  name?: string;
+  model?: string;
+  category?: string;
+} | null): number {
+  return isCompactAnalogEquipment(item) ? 30 : 2;
+}

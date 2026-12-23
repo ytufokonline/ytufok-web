@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Calendar, UserCheck, ShieldAlert, CheckCircle2, Copy, Check, FileText, MapPin, Compass, Clock, AlertTriangle, AlertCircle, UserPlus, Info, Sparkles, Lock, ChevronRight, Phone } from 'lucide-react';
 import { Equipment, Member, Reservation, Trip } from '../types';
 import { api } from '../lib/api';
-import { checkTripBookingEligibility, resolveMemberTier, formatDateTr, formatDateRangeTr, getLocalDateString, parseDate, getDaysDifference, getPreviousBusinessDay, getNextBusinessDay, getWeekdayTr, getEquipmentRentalFee } from '../utils/tripUtils';
+import { checkTripBookingEligibility, resolveMemberTier, formatDateTr, formatDateRangeTr, getLocalDateString, parseDate, getDaysDifference, getPreviousBusinessDay, getNextBusinessDay, getWeekdayTr, getEquipmentRentalFee, isCompactAnalogEquipment, getMaxRentalDays } from '../utils/tripUtils';
 import { AppleReveal } from '../components/AppleReveal';
 
 interface ReservationPageProps {
@@ -230,10 +230,12 @@ export const ReservationPage: React.FC<ReservationPageProps> = ({ preselectedEqu
         return;
       }
       const isUnrestricted = memberTier === 'board' || memberTier === 'audit';
+      const maxDays = getMaxRentalDays(selectedEquipment);
       if (!isUnrestricted && pickupDate && returnDate) {
         const diffDays = getDaysDifference(returnDate, pickupDate);
-        if (diffDays > 2) {
-          alert('Maksimum rezervasyon süresi 2 gündür. Lütfen iade tarihinizi teslim tarihinden en fazla 2 gün sonraya seçiniz.');
+        if (diffDays > maxDays) {
+          const limitLabel = maxDays === 30 ? '1 ay (30 gün)' : `${maxDays} gün`;
+          alert(`Maksimum rezervasyon süresi ${limitLabel} olarak belirlenmiştir. Lütfen iade tarihinizi teslim tarihinden en fazla ${maxDays} gün sonraya seçiniz.`);
           return;
         }
       }
@@ -584,7 +586,7 @@ export const ReservationPage: React.FC<ReservationPageProps> = ({ preselectedEqu
                 >
                   <strong className="text-xs block font-semibold">Bireysel Çekim / Ders</strong>
                   <span className={`text-[11px] block mt-1 ${usageType === 'custom' ? 'text-black/70' : 'text-white/40'}`}>
-                    Yalnızca Aktif Üyelere Özel (Maksimum 2 gün).
+                    Yalnızca Aktif Üyelere Özel ({isCompactAnalogEquipment(selectedEquipment) ? 'Kompakt analog: Maksimum 1 ay' : 'Maksimum 2 gün'}).
                   </span>
                 </button>
               </div>
@@ -673,9 +675,10 @@ export const ReservationPage: React.FC<ReservationPageProps> = ({ preselectedEqu
                               const newPickup = e.target.value;
                               setPickupDate(newPickup);
                               const isUnrestricted = memberTier === 'board' || memberTier === 'audit';
+                              const maxDays = getMaxRentalDays(selectedEquipment);
                               if (!isUnrestricted && newPickup) {
                                 const p = parseDate(newPickup);
-                                p.setDate(p.getDate() + 2);
+                                p.setDate(p.getDate() + maxDays);
                                 const maxRet = getLocalDateString(p);
                                 if (returnDate > maxRet || returnDate < newPickup) {
                                   setReturnDate(maxRet);
@@ -687,7 +690,9 @@ export const ReservationPage: React.FC<ReservationPageProps> = ({ preselectedEqu
                           />
                         </div>
                         <div className="w-full min-w-0">
-                          <label className="block text-xs font-mono uppercase tracking-wider text-white/70 mb-1">İade Tarihi (Maks 2 Gün):</label>
+                          <label className="block text-xs font-mono uppercase tracking-wider text-white/70 mb-1">
+                            İade Tarihi (Maks {getMaxRentalDays(selectedEquipment) === 30 ? '1 Ay' : '2 Gün'}):
+                          </label>
                           <input
                             type="date"
                             value={returnDate}
@@ -697,7 +702,7 @@ export const ReservationPage: React.FC<ReservationPageProps> = ({ preselectedEqu
                                 ? undefined
                                 : (() => {
                                     const p = parseDate(pickupDate);
-                                    p.setDate(p.getDate() + 2);
+                                    p.setDate(p.getDate() + getMaxRentalDays(selectedEquipment));
                                     return getLocalDateString(p);
                                   })()
                             }
@@ -859,8 +864,13 @@ export const ReservationPage: React.FC<ReservationPageProps> = ({ preselectedEqu
                     </div>
                     {isAnalog && (
                       <div className="p-3 rounded-xl border border-amber-500/30 bg-amber-500/[0.08] text-xs text-amber-200/90 font-mono">
-                        <strong className="text-amber-300 block mb-0.5">⚠️ 35mm Analog Film Gövdesi:</strong>
+                        <strong className="text-amber-300 block mb-0.5">
+                          ⚠️ {isCompactAnalogEquipment(selectedEquipment) ? '35mm Kompakt Analog Makine (1 Ay Süreli):' : '35mm Analog Film Gövdesi:'}
+                        </strong>
                         Bu makine dijital değildir; 35mm film ile çalışır. Çekim için kendi 35mm filminizi temin etmeniz gerekmektedir.
+                        {isCompactAnalogEquipment(selectedEquipment) && (
+                          <span className="block mt-1 text-emerald-300">Kompakt analog makineler üyelerde 1 aya (30 gün) kadar kalabilir.</span>
+                        )}
                       </div>
                     )}
                   </div>

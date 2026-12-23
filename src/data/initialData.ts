@@ -414,7 +414,7 @@ export const INITIAL_EQUIPMENT: Equipment[] = [
     brand: 'Fujifilm',
     model: 'Clear Shot M',
     serial_number: 'YTU-ANALOG-CS-01',
-    rental_fee: 0,
+    rental_fee: 30,
     description: 'Otomatik film sarma ve dahili flaşa sahip, sokak ve seyahat çekimleri için pratik 35mm kompakt analog makine.',
     specs: {
       'Film Tipi': '35mm Standart Negatif / Siyah Beyaz Film (135)',
@@ -434,7 +434,7 @@ export const INITIAL_EQUIPMENT: Equipment[] = [
     brand: 'Fujifilm',
     model: 'Clear Shot M',
     serial_number: 'YTU-ANALOG-CS-02',
-    rental_fee: 0,
+    rental_fee: 30,
     description: 'Otomatik film sarma ve dahili flaşa sahip, sokak ve seyahat çekimleri için pratik 35mm kompakt analog makine.',
     specs: {
       'Film Tipi': '35mm Film',
@@ -454,7 +454,7 @@ export const INITIAL_EQUIPMENT: Equipment[] = [
     brand: 'Fujifilm',
     model: 'Clear Shot M',
     serial_number: 'YTU-ANALOG-CS-03',
-    rental_fee: 0,
+    rental_fee: 30,
     description: 'Otomatik film sarma ve dahili flaşa sahip, sokak ve seyahat çekimleri için pratik 35mm kompakt analog makine.',
     specs: {
       'Film Tipi': '35mm Film',
@@ -474,7 +474,7 @@ export const INITIAL_EQUIPMENT: Equipment[] = [
     brand: 'Fujifilm',
     model: 'Clear Shot M',
     serial_number: 'YTU-ANALOG-CS-04',
-    rental_fee: 0,
+    rental_fee: 30,
     description: 'Otomatik film sarma ve dahili flaşa sahip, sokak ve seyahat çekimleri için pratik 35mm kompakt analog makine.',
     specs: {
       'Film Tipi': '35mm Film',
@@ -494,7 +494,7 @@ export const INITIAL_EQUIPMENT: Equipment[] = [
     brand: 'Fujifilm',
     model: 'Clear Shot M',
     serial_number: 'YTU-ANALOG-CS-05',
-    rental_fee: 0,
+    rental_fee: 30,
     description: 'Otomatik film sarma ve dahili flaşa sahip, sokak ve seyahat çekimleri için pratik 35mm kompakt analog makine.',
     specs: {
       'Film Tipi': '35mm Film',

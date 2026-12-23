@@ -238,9 +238,10 @@ export function getPreviousBusinessDay(dateStr: string): string {
  * - Canon EOS 1000D: 30 ₺
  * - Nikon D5000: 30 ₺
  * - Canon EOS 650 (Analog): 30 ₺
+ * - Kompakt Analog Makineler (Fujifilm Clear Shot M): 30 ₺
  * - Harici Tepe Flaşı (Canon Speedlite 580EX II): 30 ₺
  * - Tüm Lensler (Objektifler): 50 ₺
- * - Diğer (Kompakt Analog / Filtre): 0 ₺ (Ücretsiz)
+ * - Diğer (Filtre / Aksesuar): 0 ₺ (Ücretsiz)
  */
 export function getEquipmentRentalFee(item?: {
   id?: string;
@@ -257,12 +258,13 @@ export function getEquipmentRentalFee(item?: {
   const name = (item.name || item.model || '').toLowerCase();
   const cat = (item.category || '').toLowerCase();
 
-  // Gövdeler (DSLR & Analog SLR)
+  // Gövdeler (DSLR & Analog SLR & Kompakt Analog)
   if (id === 'e-6d' || name.includes('6d')) return 70;
   if (id === 'e-5d2' || name.includes('5d mark 2') || name.includes('5d mark ii') || name.includes('5d2')) return 60;
   if (id === 'e-1000d' || name.includes('1000d')) return 30;
   if (id === 'e-nikon' || (name.includes('nikon') && (cat === 'camera' || name.includes('gövde') || name.includes('d5000')))) return 30;
   if (id === 'e-650' || name.includes('650') || name.includes('eos 650')) return 30;
+  if (cat === 'analog' || id.startsWith('e-clearshot') || name.includes('clear shot') || name.includes('clearshot')) return 30;
 
   // Flaş & Aydınlatma
   if (id === 'e-speedlite' || cat === 'lighting' || name.includes('speedlite') || name.includes('580ex') || name.includes('flaş') || name.includes('flash')) return 30;

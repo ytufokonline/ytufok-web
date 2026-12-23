@@ -278,7 +278,7 @@ export function getEquipmentRentalFee(item?: {
 }
 
 /**
- * Kompakt analog makineler (Fujifilm Clear Shot M vb.) üyelerde 1 aya (30 gün) kadar kalabilir.
+ * Analog makineler (Canon EOS 650 ve Fujifilm Clear Shot M) üyelerde 1 aya (30 gün) kadar kalabilir.
  * Diğer tüm ekipmanlarda standart kiralama süresi 2 gündür.
  */
 export function isCompactAnalogEquipment(item?: {
@@ -298,11 +298,28 @@ export function isCompactAnalogEquipment(item?: {
   );
 }
 
+export function isAnalogEquipment(item?: {
+  id?: string;
+  name?: string;
+  model?: string;
+  category?: string;
+} | null): boolean {
+  if (!item) return false;
+  const id = (item.id || '').toLowerCase();
+  const name = (item.name || item.model || '').toLowerCase();
+  return (
+    item.category === 'analog' ||
+    id === 'e-650' ||
+    name.includes('eos 650') ||
+    isCompactAnalogEquipment(item)
+  );
+}
+
 export function getMaxRentalDays(item?: {
   id?: string;
   name?: string;
   model?: string;
   category?: string;
 } | null): number {
-  return isCompactAnalogEquipment(item) ? 30 : 2;
+  return isAnalogEquipment(item) ? 30 : 2;
 }

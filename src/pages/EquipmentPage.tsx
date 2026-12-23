@@ -405,12 +405,12 @@ export const EquipmentPage: React.FC<EquipmentPageProps> = ({ onSelectEquipmentT
                 {(selectedItemForModal.id === 'e-650' || selectedItemForModal.category === 'analog') && (
                   <div className="p-4 rounded-xl border border-amber-500/30 bg-amber-500/[0.08] text-xs text-amber-200 font-mono space-y-1">
                     <strong className="text-amber-300 block text-xs">
-                      ⚠️ {isCompactAnalogEquipment(selectedItemForModal) ? '35mm Kompakt Analog Makine (Maksimum 1 Ay):' : '35mm Analog Film SLR Gövdesi:'}
+                      ⚠️ {isCompactAnalogEquipment(selectedItemForModal) ? '35mm Kompakt Analog Makine (Maksimum 1 Ay):' : '35mm Analog Film SLR Gövdesi (Maksimum 1 Ay):'}
                     </strong>
                     <p className="text-white/80 font-sans leading-relaxed">
                       {isCompactAnalogEquipment(selectedItemForModal)
-                        ? <>Bu makine <strong>analog (35mm film ile çalışan)</strong> kompakt bir makinedir. Çekim için kendi 35mm filminizi temin etmeniz gerekmektedir. Kompakt analog makineler üyelerde <strong>1 aya (30 gün)</strong> kadar kalabilir.</>
-                        : <>Bu makine <strong>analog (film ile çalışan)</strong> bir gövdedir, hafıza kartı veya dijital sensörü yoktur. Kulübün tüm Canon EF bayonet lensleriyle otomatik netlemeli olarak uyumlu çalışır. Çekim için kendi 35mm filminizi temin etmeniz gerekmektedir.</>}
+                        ? <>Bu makine <strong>analog (35mm film ile çalışan)</strong> kompakt bir makinedir. Çekim için kendi 35mm filminizi temin etmeniz gerekmektedir. Analog makineler üyelerde <strong>1 aya (30 gün)</strong> kadar kalabilir.</>
+                        : <>Bu makine <strong>analog (film ile çalışan)</strong> bir gövdedir, hafıza kartı veya dijital sensörü yoktur. Kulübün tüm Canon EF bayonet lensleriyle otomatik netlemeli olarak uyumlu çalışır. Çekim için kendi 35mm filminizi temin etmeniz gerekmektedir. Analog makineler üyelerde <strong>1 aya (30 gün)</strong> kadar kalabilir.</>}
                     </p>
                   </div>
                 )}

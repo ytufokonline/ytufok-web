@@ -586,7 +586,7 @@ export const ReservationPage: React.FC<ReservationPageProps> = ({ preselectedEqu
                 >
                   <strong className="text-xs block font-semibold">Bireysel Çekim / Ders</strong>
                   <span className={`text-[11px] block mt-1 ${usageType === 'custom' ? 'text-black/70' : 'text-white/40'}`}>
-                    Yalnızca Aktif Üyelere Özel ({isCompactAnalogEquipment(selectedEquipment) ? 'Kompakt analog: Maksimum 1 ay' : 'Maksimum 2 gün'}).
+                    Yalnızca Aktif Üyelere Özel ({getMaxRentalDays(selectedEquipment) === 30 ? 'Analog makine: Maksimum 1 ay' : 'Maksimum 2 gün'}).
                   </span>
                 </button>
               </div>
@@ -865,12 +865,10 @@ export const ReservationPage: React.FC<ReservationPageProps> = ({ preselectedEqu
                     {isAnalog && (
                       <div className="p-3 rounded-xl border border-amber-500/30 bg-amber-500/[0.08] text-xs text-amber-200/90 font-mono">
                         <strong className="text-amber-300 block mb-0.5">
-                          ⚠️ {isCompactAnalogEquipment(selectedEquipment) ? '35mm Kompakt Analog Makine (1 Ay Süreli):' : '35mm Analog Film Gövdesi:'}
+                          ⚠️ {isCompactAnalogEquipment(selectedEquipment) ? '35mm Kompakt Analog Makine (1 Ay Süreli):' : '35mm Analog Film Gövdesi (1 Ay Süreli):'}
                         </strong>
                         Bu makine dijital değildir; 35mm film ile çalışır. Çekim için kendi 35mm filminizi temin etmeniz gerekmektedir.
-                        {isCompactAnalogEquipment(selectedEquipment) && (
-                          <span className="block mt-1 text-emerald-300">Kompakt analog makineler üyelerde 1 aya (30 gün) kadar kalabilir.</span>
-                        )}
+                        <span className="block mt-1 text-emerald-300">Analog makineler üyelerde 1 aya (30 gün) kadar kalabilir.</span>
                       </div>
                     )}
                   </div>
